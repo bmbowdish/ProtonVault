@@ -10,10 +10,10 @@ A native macOS configuration manager for Steam and [NotProton](https://github.co
 
 [![macOS](https://img.shields.io/badge/macOS-13%2B-111827?style=flat-square&logo=apple&logoColor=white)](#getting-started)
 [![SwiftUI](https://img.shields.io/badge/SwiftUI-Native-0A84FF?style=flat-square&logo=swift&logoColor=white)](#features)
-[![Preview](https://img.shields.io/badge/Status-Developer%20Preview-0A84FF?style=flat-square)](#roadmap)
+[![Preview](https://img.shields.io/badge/Status-Alpha%200.2.0-0A84FF?style=flat-square)](#roadmap)
 [![License](https://img.shields.io/badge/License-MIT-64748B?style=flat-square)](LICENSE)
 
-[Download builds](https://github.com/flixerdev/ProtonVault/actions/workflows/native.yml) · [Getting started](#getting-started) · [Roadmap](#roadmap) · [Report an issue](https://github.com/flixerdev/ProtonVault/issues)
+[Download Alpha](https://github.com/flixerdev/ProtonVault/releases/tag/v0.2.0-alpha.1) · [Getting started](#getting-started) · [Roadmap](#roadmap) · [Report an issue](https://github.com/flixerdev/ProtonVault/issues)
 
 </div>
 
@@ -34,6 +34,11 @@ ProtonVault keeps your per-game Steam launch options and compatibility tool sett
 | **NotProton integration** | Install the bundled compatibility marker with one click inside the app. |
 | **Portable configurations** | Import and export JSON presets, including complete launch options. |
 | **Native macOS** | SwiftUI interface, local Steam artwork where available, light and dark appearance. |
+| **Live configuration capture** | Read current Steam settings through the existing local debugging interface when available; verify game and account identity. |
+| **Protected launch options** | Copy full launch strings manually; automatic restores never overwrite them. |
+| **Compatibility tool restore** | Restore an existing tool mapping with Steam closed, preview checks, backups and readback verification. |
+| **Prefix safety** | Read NotProton rebuild status when available; never rebuild or delete a prefix automatically. |
+| **Account selection** | Recognizable Steam display/login names with internal numeric identity. |
 | **Local by default** | No account registration or online service required for local preset management. |
 
 ### One game. Different configurations.
@@ -51,11 +56,11 @@ These are illustrative configurations, not tested performance recommendations.
 ## Getting started
 
 > [!NOTE]
-> ProtonVault is currently a developer preview. Downloaded builds are ad-hoc signed, not notarized, and may trigger Gatekeeper warnings.
+> ProtonVault is currently an early alpha for Apple Silicon Macs. Downloaded builds are ad-hoc signed, not notarized, and may trigger Gatekeeper warnings.
 
-1. Download **ProtonVault-macOS** from a successful [native build](https://github.com/flixerdev/ProtonVault/actions/workflows/native.yml). GitHub may require you to sign in to download artifacts.
-2. Extract `ProtonVault.app` and move it to Applications.
-3. Open ProtonVault, select **Plugin → Install Plugin**, and restart Steam.
+1. Download the ARM64 DMG from [Releases](https://github.com/flixerdev/ProtonVault/releases/tag/v0.2.0-alpha.1).
+2. Open the DMG and drag ProtonVault into Applications.
+3. Open ProtonVault, select **Integration → Install Plugin**, and restart Steam.
 4. Select a game, click **Capture Current**, and save your preset.
 5. To restore a compatibility tool, completely quit Steam and click **Apply Tool**. Reopen Steam, use **Copy Launch Options**, and paste manually into Properties → General → Launch Options. Check NotProton for any required prefix rebuild.
 
@@ -68,9 +73,18 @@ No Python, browser server or Terminal is required to use the packaged native app
 | Launch options | Complete, unchanged string, including custom arguments and future NotProton options. |
 | Compatibility tool | Existing per-game Steam tool mapping, when available. |
 | Custom executable | Optional filename metadata; executable binaries are not included or restored. |
-| Preset metadata | Name, game, Steam AppID and creation date. |
+| Preset metadata | Name, game, Steam AppID and unique preset ID. |
 
 ProtonVault preserves launch options verbatim rather than hard-coding every possible NotProton setting. It does not inject a HUD, change rendering itself or add a resolution setting.
+
+## Alpha validation
+
+- Tested on Apple Silicon M4, macOS 27.2 and NotProton CrossOver 41428.
+- 33 native regression tests and 10 legacy Python tests passed, with live-only tests excluded from the final offline suite.
+- Real RDR2 FEX → Rosetta → FEX configuration round trip passed; original Steam configuration and launch-options file verified byte-for-byte.
+- Live RDR2 launch-options capture and JSON round trip passed.
+
+**Known limitations:** prefix-status requests may time out; live capture requires Steam's existing loopback debugging interface. Tool changes are offline only. A dedicated Steam sidebar, automatic prefix rebuilding, gameplay verification after switching, community sharing and notarization are not included. Other macOS versions and chips have not been independently tested.
 
 ## Community Presets
 
@@ -124,7 +138,7 @@ bash native/build-app.sh
 open native/dist/ProtonVault.app
 ```
 
-The build produces a native app and distribution ZIP in `native/dist/`. The macOS icon is generated from the [P brand mark](native/branding/protonvault-mark.svg).
+The build produces a native app and distribution ZIP in `native/dist/`. Run `bash native/build-dmg.sh` to create the drag-and-drop DMG. The macOS icon is generated from the [P brand mark](native/branding/protonvault-mark.svg).
 
 <details>
 <summary><b>Legacy Python manager and tests</b></summary>
