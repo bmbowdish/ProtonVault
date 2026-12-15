@@ -1,14 +1,14 @@
 <div align="center">
 
-# ◈ ProtonVault
+<img src="native/branding/protonvault-mark.svg" width="88" alt="ProtonVault P mark">
+
+# ProtonVault
 
 **Your games. Your settings. Your presets.**
 
-A local-first configuration vault for Steam games using [NotProton](https://github.com/NotProtonNot/NotProton) on macOS.
+Native macOS configuration manager for Steam and [NotProton](https://github.com/NotProtonNot/NotProton).
 
-Multiple configurations per game · Lossless launch-option snapshots · JSON sharing · Safe restore
-
-**v0.1 Developer Preview — test on your own Mac before depending on it.**
+**v0.2 native preview — use with care while build and interface testing continue.**
 
 </div>
 
@@ -33,26 +33,43 @@ It **does not** inject an in-game HUD or add any game rendering options. There i
 
 Launch options are captured **verbatim**. That is deliberate: hard-coding every DXMT/D3DMetal/NotProton option would make snapshots stale as soon as NotProton gains a new setting. It also means your custom launch arguments are kept intact.
 
-### Getting started
+### Native macOS application (recommended)
 
-Requires macOS, Steam with NotProton, and Python 3.10+ (standard library only).
+The application is written in SwiftUI. End users do **not** need Python, a browser or a Terminal window to manage their presets.
+
+1. Download the **ProtonVault-macOS** artifact from the [Native macOS app workflow](https://github.com/flixerdev/ProtonVault/actions/workflows/native.yml) after a successful build.
+2. Extract `ProtonVault.app` and move it to Applications.
+3. Launch the app, select **Plugin → Install Plugin**, and restart Steam.
+4. Choose a game in the sidebar, **Capture Current**, and save the named preset.
+5. To restore, quit Steam completely and choose **Apply**.
+
+**Developer build (requires Xcode/Swift toolchain):**
 
 ```bash
 git clone https://github.com/flixerdev/ProtonVault.git
 cd ProtonVault
+bash native/build-app.sh
+open native/dist/ProtonVault.app
+```
+
+The build produces `native/dist/ProtonVault.app` and `native/dist/ProtonVault-macOS.zip`. Its `ProtonVault.icns` is generated from the [approved P mark](native/branding/protonvault-mark.svg) at the standard macOS 1× and 2× icon resolutions. The app is currently **ad-hoc signed, not notarized**, so downloaded development builds may trigger Gatekeeper warnings.
+
+**Native appearance:** native sidebar/navigation, adaptive light and dark mode, game artwork when available in Steam's local cache, editable preset cards, bundled one-click NotProton plugin marker, and a **Community Presets — Coming Soon** page. Online sharing is **not implemented**; no user system information or presets are uploaded.
+
+**Data locations:** native presets are stored in `~/Library/Application Support/ProtonVault/native-presets.json`. This is currently separate from the older Python manager's per-game preset files; there is **no automatic migration** yet. Exports keep full raw launch options: inspect them for private tokens or paths before sharing.
+
+### Legacy browser/CLI manager
+
+The earlier `python3 -m protonvault` manager remains available for development, migration experiments and CLI users. It requires Python 3.10+ and serves `http://127.0.0.1:8765` locally. Its presets are stored in `~/Library/Application Support/ProtonVault/presets/`.
+
+```bash
 python3 -m unittest discover -s tests -v
 python3 -m protonvault
 ```
 
-The manager starts at **http://127.0.0.1:8765** in your browser. It listens **only** on your own Mac; it does not transmit presets to a server.
+The native application is the primary user interface going forward.
 
-Choose an installed Steam game in the left sidebar, enter a preset name, then **Capture current** to save Steam's current launch options and tool mapping. Or edit the fields and choose **Save as new preset**. Import and export JSON from saved-preset cards.
-
-**To apply a saved preset:** fully quit Steam (including the Steam menu bar process), choose **Apply**, and reopen Steam. ProtonVault refuses to write while it detects Steam running. It creates timestamped adjacent `.bak` files before any changes.
-
-If your installation has multiple Steam users, select the correct user in the top-right dropdown.
-
-### Optional entry inside NotProton Compatibility
+### Optional manual plugin installation (legacy)
 
 ```bash
 sh ./install-plugin.sh
@@ -64,7 +81,7 @@ This installs `90-protonvault.conf` into `~/Library/Application Support/notproto
 
 See upstream [plugin examples](https://github.com/NotProtonNot/NotProton/tree/main/examples/plugins) and the [schema in conf.c](https://github.com/NotProtonNot/NotProton/blob/main/dylib/feats/conf.c).
 
-### Terminal alternative
+### Python CLI alternative
 
 ```bash
 python3 -m protonvault doctor
@@ -78,7 +95,7 @@ python3 -m protonvault apply 346110 PRESET_ID
 
 ### Data locations and safety
 
-- Presets: `~/Library/Application Support/ProtonVault/presets/<appid>/<id>.json`
+- Native presets: `~/Library/Application Support/ProtonVault/native-presets.json`\n- Legacy Python presets: `~/Library/Application Support/ProtonVault/presets/<appid>/<id>.json`
 - Steam launch options: chosen Steam user's `userdata/<user>/config/localconfig.vdf`
 - Compatibility tool mapping: `Steam/config/config.vdf` if an existing per-game mapping is present.
 - Steam files are modified only on explicit **Apply**, never on save, capture, import or export.
