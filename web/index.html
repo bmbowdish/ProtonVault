@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#11111a">
+  <title>ProtonVault · Game Presets</title>
+  <link rel="stylesheet" href="/assets/style.css">
+  <script defer src="/assets/app.js"></script>
+</head>
+<body>
+  <div class="shell">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-mark"><span class="brand-ring">◈</span></div>
+        <div><strong>ProtonVault</strong><small>Game configuration vault</small></div>
+      </div>
+      <div class="sidebar-section"><span>YOUR LIBRARY</span><span class="count" id="gameCount">0</span></div>
+      <label class="sr-only" for="search">Search games</label>
+      <input id="search" class="search" placeholder="⌕  Search games…" autocomplete="off">
+      <nav id="games" class="games" aria-label="Game library"></nav>
+      <button id="addGame" class="sidebar-add">＋ Add Steam AppID</button>
+      <div class="sidebar-footer">
+        <div class="status"><span class="status-dot"></span> Local-only · No account required</div>
+        <a href="https://github.com/flixerdev/ProtonVault" target="_blank" rel="noopener noreferrer">GitHub repository ↗</a>
+        <a href="https://github.com/NotProtonNot/NotProton/wiki" target="_blank" rel="noopener noreferrer">NotProton documentation ↗</a>
+        <small>ProtonVault 0.1 · Early preview</small>
+      </div>
+    </aside>
+    <main class="main">
+      <header class="topbar">
+        <span class="eyebrow">LIBRARY / <span id="crumb">SELECT A GAME</span></span>
+        <div class="topright">
+          <label for="steamUser">Steam user</label>
+          <select id="steamUser"><option value="">Auto-detect</option></select>
+          <button id="reload" title="Refresh game list" class="icon-btn" aria-label="Refresh">↻</button>
+        </div>
+      </header>
+      <section id="empty" class="empty">
+        <div class="empty-logo">◈</div>
+        <h1>Your games. Your settings.<br><em>Your presets.</em></h1>
+        <p>Save working configurations, compare launch options and restore them when you need them.</p>
+        <p class="muted">Choose a game in the sidebar or add its Steam AppID.</p>
+      </section>
+      <section id="workspace" class="workspace hidden">
+        <div class="hero">
+          <div class="hero-text">
+            <div class="eyebrow">GAME CONFIGURATIONS <span class="hero-bullet">·</span> <span id="heroAppid"></span></div>
+            <h1 id="gameTitle"></h1>
+            <p>Save a working setup. Switch back to it without remembering every launch argument.</p>
+          </div>
+          <div class="hero-art" aria-hidden="true"><div class="hero-arc arc-1"></div><div class="hero-arc arc-2"></div><span>◈</span></div>
+        </div>
+        <div class="summary-row">
+          <div class="summary-card"><span>Saved presets</span><strong id="presetCount">0</strong><small>For this game</small></div>
+          <div class="summary-card"><span>Active Steam settings</span><strong id="activeStatus">—</strong><small>Read from local Steam files</small></div>
+          <div class="summary-card"><span>Configuration storage</span><strong>Local</strong><small>Portable JSON export</small></div>
+        </div>
+        <div class="columns">
+          <section class="panel editor">
+            <div class="section-head">
+              <div><span class="eyebrow">01 / CONFIGURATION</span><h2>Preset editor</h2></div>
+              <button id="capture" class="subtle-btn">↧ Capture current</button>
+            </div>
+            <label for="presetName">Preset name</label>
+            <input id="presetName" maxlength="160" placeholder="e.g. DXMT · Stable performance" autocomplete="off">
+            <div class="field-heading">
+              <label for="launchOptions">Steam launch options</label><span class="field-tag">Saved exactly</span>
+            </div>
+            <textarea id="launchOptions" spellcheck="false" rows="6" placeholder="WINEMSYNC=1 %command%"></textarea>
+            <p class="field-help">Captures the full launch-options string, including NotProton options and any custom arguments. No arguments are silently removed.</p>
+            <label for="compatTool">Compatibility tool mapping</label>
+            <input id="compatTool" placeholder="Use the current Steam compatibility tool" autocomplete="off">
+            <p class="field-help">Stored by name. Can only be restored if Steam already has a mapping for this game.</p>
+            <label for="exeName">Custom executable (optional)</label>
+            <input id="exeName" placeholder="e.g. ACOdyssey.exe" autocomplete="off">
+            <p class="field-help">Only the filename is exported. ProtonVault never copies executables or stores a machine-specific path.</p>
+            <div class="editor-footer">
+              <button id="save" class="primary-btn">＋ Save as new preset</button>
+              <button id="resetEditor" class="subtle-btn">Reset fields</button>
+            </div>
+          </section>
+          <section class="panel presets">
+            <div class="section-head">
+              <div><span class="eyebrow">02 / YOUR VAULT</span><h2>Saved presets</h2></div>
+              <button id="import" class="subtle-btn">↥ Import JSON</button>
+              <input id="importFile" type="file" accept=".json,application/json" hidden>
+            </div>
+            <div id="presetList" class="preset-list"></div>
+            <div class="notice">
+              <strong>Safe restore</strong>
+              <p>Applying a preset requires Steam to be fully closed. ProtonVault backs up modified VDF files before touching them.</p>
+            </div>
+          </section>
+        </div>
+        <footer class="content-footer">Built for NotProton · No resolution profiles · No injected HUD · No telemetry</footer>
+      </section>
+    </main>
+  </div>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+</body>
+</html>
