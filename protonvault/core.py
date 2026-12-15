@@ -19,7 +19,7 @@ from dataclasses import dataclass
 from typing import Optional
 
 SCHEMA = "protonvault.preset.v1"
-MAX_FILE = 8_000_000
+MAX_FILE = 64_000_000
 
 
 class VaultError(Exception):
@@ -158,6 +158,32 @@ def replace_scalar(data: str, parts: list[str], value: str, add_leaf: bool = Fal
     return data[:line] + addition + data[line:]
 
 
+
+def replace_game_launch(data: str, appid: str, options: str) -> str:
+    """Replace launch options, creating only the missing game entry if necessary."""
+    tree = parse_vdf(data)
+    for root in (APP_ROOT, ["Software", "Valve", "Steam", "apps"]):
+        found = lookup(tree, root + [appid])
+        if found and isinstance(found.value, Node):
+            return replace_scalar(data, root + [appid, "LaunchOptions"], options, add_leaf=True)
+        parent = lookup(tree, root)
+        if not parent or not isinstance(parent.value, Node):
+            continue
+        closing = parent.value.closing
+        if closing < 0:
+            raise VaultError("Malformed Steam apps block")
+        line = data.rfind("\n", 0, closing) + 1
+        indent = data[line:closing]
+        if indent.strip():
+            raise VaultError("Cannot safely add this Steam game")
+        child = indent + "\t"
+        addition = (child + quote(appid) + "\n" + child + "{\n"
+                    + child + "\t" + quote("LaunchOptions") + "\t" + quote(options) + "\n"
+                    + child + "}\n")
+        return data[:line] + addition + data[line:]
+    raise VaultError("Cannot locate Steam's per-game settings block")
+
+
 def home() -> pathlib.Path:
     return pathlib.Path(os.environ.get("PROTONVAULT_HOME", pathlib.Path.home() / "Library/Application Support/ProtonVault"))
 
@@ -254,8 +280,12 @@ def game_names() -> dict[str, str]:
 def current(appid: object, user: Optional[str] = None) -> dict:
     appid = game_id(appid)
     config = read_text(localconfig(user))
-    app_root = find_app_root(config, appid)
-    launch = scalar(config, app_root + [appid, "LaunchOptions"]) or ""
+    try:
+        app_root = find_app_root(config, appid)
+        launch = scalar(config, app_root + [appid, "LaunchOptions"]) or ""
+    except VaultError:
+        # A newly installed game can have no per-game VDF entry yet.
+        launch = ""
     compat = ""
     tool_path = steam_home() / "config/config.vdf"
     if tool_path.exists():
@@ -398,8 +428,7 @@ def apply_profile(appid: object, preset_id: str, user: Optional[str] = None) -> 
         raise VaultError("Close Steam completely before applying a preset. Steam can overwrite external edits.")
     path = localconfig(user)
     data = read_text(path)
-    app_root = find_app_root(data, profile["appid"])
-    updated = replace_scalar(data, app_root + [profile["appid"], "LaunchOptions"], profile["launch_options"], add_leaf=True)
+    updated = replace_game_launch(data, profile["appid"], profile["launch_options"])
 
     files = [(path, updated)]
     if profile["compat_tool"]:
