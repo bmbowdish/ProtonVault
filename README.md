@@ -67,6 +67,12 @@ These are illustrative configurations, not tested performance recommendations.
 
 No Python, browser server or Terminal is required to use the packaged native app.
 
+## Share presets with friends
+
+Found a setup that works well? Export your preset as a JSON file and send it to a friend. They can import it into ProtonVault for the same game and reuse your launch options and compatibility-tool settings without configuring everything from scratch.
+
+Both players need the relevant game and compatible tools installed. Review the JSON before sharing, since launch options can contain personal paths or credentials.
+
 ## What gets saved?
 
 | Field | Details |

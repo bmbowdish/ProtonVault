@@ -3,7 +3,7 @@ This is the first public alpha of ProtonVault. I started this project because I 
 ## What's in this build
 
 - Native macOS app with a searchable Steam library, game artwork and personal notes.
-- Save multiple presets for each game, edit them and import/export JSON files.
+- Save multiple presets for each game, edit them and import/export JSON files. Export a preset and send the JSON to a friend so they can import and reuse your setup. Review personal paths or credentials before sharing; they will need the relevant game and compatible tools.
 - Capture your current Steam launch options and compatibility tool.
 - Copy saved launch options in one click. ProtonVault never overwrites your custom launch options automatically.
 - Restore compatibility tools with Steam closed, including FEX and Rosetta.
