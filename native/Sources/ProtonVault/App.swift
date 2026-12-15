@@ -4,8 +4,8 @@ import UniformTypeIdentifiers
 
 @main struct ProtonVaultApp: App {
     var body: some Scene {
-        WindowGroup { VaultView().frame(minWidth: 940, minHeight: 580) }
-            .defaultSize(width: 1120, height: 720)
+        WindowGroup { PolishedVaultView().frame(minWidth: 910, minHeight: 600) }
+            .defaultSize(width: 1130, height: 735)
     }
 }
 struct VaultView: View {
