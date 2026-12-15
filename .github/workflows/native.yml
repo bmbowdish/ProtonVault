@@ -3,13 +3,24 @@ on:
   push:
     paths: ['native/**', '.github/workflows/native.yml']
   workflow_dispatch:
+concurrency:
+  group: native-macos-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   build:
     runs-on: macos-15
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      - run: bash native/build-app.sh
+      - name: Compile and package app with 10 icon sizes
+        run: bash native/build-app.sh
+      - name: Verify native app metadata and icon
+        run: |
+          test -s native/dist/ProtonVault.app/Contents/Resources/ProtonVault.icns
+          /usr/libexec/PlistBuddy -c 'Print CFBundleIconFile' native/dist/ProtonVault.app/Contents/Info.plist | grep -Fx ProtonVault.icns
+          codesign --verify --deep --strict native/dist/ProtonVault.app
       - uses: actions/upload-artifact@v4
         with:
           name: ProtonVault-macOS
           path: native/dist/ProtonVault-macOS.zip
+          if-no-files-found: error
