@@ -13,7 +13,7 @@
     <aside class="sidebar">
       <div class="brand">
         <div class="brand-mark"><span class="brand-ring">◈</span></div>
-        <div><strong>ProtonVault</strong><small>Game configuration vault</small></div>
+        <div><strong>ProtonVault</strong><small>Game presets</small></div>
       </div>
       <div class="sidebar-section"><span>YOUR LIBRARY</span><span class="count" id="gameCount">0</span></div>
       <label class="sr-only" for="search">Search games</label>
@@ -38,8 +38,8 @@
       </header>
       <section id="empty" class="empty">
         <div class="empty-logo">◈</div>
-        <h1>Your games. Your settings.<br><em>Your presets.</em></h1>
-        <p>Save working configurations, compare launch options and restore them when you need them.</p>
+        <h1>Select a game</h1>
+        <p>Manage saved configurations and launch options.</p>
         <p class="muted">Choose a game in the sidebar or add its Steam AppID.</p>
       </section>
       <section id="workspace" class="workspace hidden">
@@ -47,7 +47,7 @@
           <div class="hero-text">
             <div class="eyebrow">GAME CONFIGURATIONS <span class="hero-bullet">·</span> <span id="heroAppid"></span></div>
             <h1 id="gameTitle"></h1>
-            <p>Save a working setup. Switch back to it without remembering every launch argument.</p>
+            <p>Manage presets for this game.</p>
           </div>
           <div class="hero-art" aria-hidden="true"><div class="hero-arc arc-1"></div><div class="hero-arc arc-2"></div><span>◈</span></div>
         </div>
@@ -59,8 +59,8 @@
         <div class="columns">
           <section class="panel editor">
             <div class="section-head">
-              <div><span class="eyebrow">01 / CONFIGURATION</span><h2>Preset editor</h2></div>
-              <button id="capture" class="subtle-btn">↧ Capture current</button>
+              <div><span class="eyebrow"></span><h2>Preset editor</h2></div>
+              <button id="capture" class="subtle-btn">Capture current</button>
             </div>
             <label for="presetName">Preset name</label>
             <input id="presetName" maxlength="160" placeholder="e.g. DXMT · Stable performance" autocomplete="off">
@@ -76,14 +76,14 @@
             <input id="exeName" placeholder="e.g. ACOdyssey.exe" autocomplete="off">
             <p class="field-help">Only the filename is exported. ProtonVault never copies executables or stores a machine-specific path.</p>
             <div class="editor-footer">
-              <button id="save" class="primary-btn">＋ Save as new preset</button>
+              <button id="save" class="primary-btn">Save preset</button>
               <button id="resetEditor" class="subtle-btn">Reset fields</button>
             </div>
           </section>
           <section class="panel presets">
             <div class="section-head">
-              <div><span class="eyebrow">02 / YOUR VAULT</span><h2>Saved presets</h2></div>
-              <button id="import" class="subtle-btn">↥ Import JSON</button>
+              <div><span class="eyebrow"></span><h2>Saved presets</h2></div>
+              <button id="import" class="subtle-btn">Import</button>
               <input id="importFile" type="file" accept=".json,application/json" hidden>
             </div>
             <div id="presetList" class="preset-list"></div>
