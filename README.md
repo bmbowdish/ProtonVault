@@ -95,7 +95,8 @@ python3 -m protonvault apply 346110 PRESET_ID
 
 ### Data locations and safety
 
-- Native presets: `~/Library/Application Support/ProtonVault/native-presets.json`\n- Legacy Python presets: `~/Library/Application Support/ProtonVault/presets/<appid>/<id>.json`
+- Native presets: `~/Library/Application Support/ProtonVault/native-presets.json`
+- Legacy Python presets: `~/Library/Application Support/ProtonVault/presets/<appid>/<id>.json`
 - Steam launch options: chosen Steam user's `userdata/<user>/config/localconfig.vdf`
 - Compatibility tool mapping: `Steam/config/config.vdf` if an existing per-game mapping is present.
 - Steam files are modified only on explicit **Apply**, never on save, capture, import or export.
