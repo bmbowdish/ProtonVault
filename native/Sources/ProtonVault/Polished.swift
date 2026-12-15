@@ -11,6 +11,7 @@ private enum VaultStyle {
 }
 
 struct PolishedVaultView: View {
+    @AppStorage("ProtonVault.appearance") private var appearance = "system"
     @State private var games: [Game] = Vault.games()
     @State private var accounts: [String] = Vault.users()
     @State private var account: String = Vault.users().count == 1 ? Vault.users()[0] : ""
@@ -97,6 +98,7 @@ struct PolishedVaultView: View {
                 .background(VaultStyle.canvas)
         }
         .tint(VaultStyle.blue)
+        .preferredColorScheme(appearance == "light" ? .light : (appearance == "dark" ? .dark : nil))
         .toolbar {
             ToolbarItem(placement: .automatic) {
                 Button(action: refresh) { Label("Refresh", systemImage: "arrow.clockwise") }
@@ -213,6 +215,17 @@ struct PolishedVaultView: View {
                         }.frame(maxWidth: 450, alignment: .leading)
                         Text("Only local Steam accounts are shown. Your presets stay on this Mac.")
                             .font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                panel {
+                    VStack(alignment: .leading, spacing: 12) {
+                        Label("Appearance", systemImage: "paintbrush").font(.headline)
+                        Picker("Theme", selection: $appearance) {
+                            Text("System").tag("system")
+                            Text("Light").tag("light")
+                            Text("Dark").tag("dark")
+                        }.pickerStyle(.segmented).frame(maxWidth: 350)
+                        Text("Match the light concept or follow your macOS appearance.").font(.caption).foregroundStyle(.secondary)
                     }
                 }
                 panel {
