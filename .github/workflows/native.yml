@@ -1,0 +1,15 @@
+name: Native macOS app
+on:
+  push:
+    paths: ['native/**', '.github/workflows/native.yml']
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash native/build-app.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ProtonVault-macOS
+          path: native/dist/ProtonVault-macOS.zip
