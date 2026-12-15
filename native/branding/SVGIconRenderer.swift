@@ -13,6 +13,7 @@ final class Renderer: NSObject, WKNavigationDelegate {
     let app: NSApplication
     let web: WKWebView
     var finished = false
+    var success = false
     init(output: URL) {
         self.output = output
         self.app = NSApplication.shared
@@ -33,7 +34,7 @@ final class Renderer: NSObject, WKNavigationDelegate {
                 fputs("Unable to rasterize SVG: \(error?.localizedDescription ?? "no image")\n", stderr)
                 return
             }
-            do { try data.write(to: output, options: .atomic) }
+            do { try data.write(to: output, options: .atomic); success = true }
             catch { fputs("Unable to write image: \(error)\n", stderr) }
         }
     }
@@ -62,7 +63,7 @@ border:3px solid rgba(61,163,255,.32)}
 let renderer = Renderer(output: outputURL)
 renderer.web.loadHTMLString(html, baseURL: sourceURL.deletingLastPathComponent())
 renderer.app.run()
-guard FileManager.default.fileExists(atPath: outputURL.path) else {
+guard renderer.success, FileManager.default.fileExists(atPath: outputURL.path) else {
     fatalError("SVG rasterization produced no output")
 }
 print("Rendered logo: \(outputURL.path)")
