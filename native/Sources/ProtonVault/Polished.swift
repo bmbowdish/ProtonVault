@@ -44,8 +44,7 @@ struct PolishedVaultView: View {
         NavigationSplitView {
             VStack(spacing: 0) {
                 HStack(spacing: 10) {
-                    Image(nsImage: NSWorkspace.shared.icon(forFile: Bundle.main.bundlePath))
-                        .resizable().interpolation(.high).frame(width: 37, height: 37)
+                    ProtonVaultBrandIcon(size: 37)
                     VStack(alignment: .leading, spacing: 2) {
                         Text("ProtonVault").font(.headline.weight(.bold))
                         Text("Game configuration manager").font(.caption2).foregroundStyle(.secondary)
@@ -183,8 +182,7 @@ struct PolishedVaultView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
                 HStack(spacing: 16) {
-                    Image(nsImage: NSWorkspace.shared.icon(forFile: Bundle.main.bundlePath))
-                        .resizable().frame(width: 60, height: 60)
+                    ProtonVaultBrandIcon(size: 60)
                     pageTitle("Welcome to ProtonVault",
                               description: "Save and manage your Steam and NotProton configurations.")
                 }
