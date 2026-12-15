@@ -68,9 +68,16 @@ def serve(port: int = 8765, open_browser: bool = True):
                     return
                 if parsed.path == "/api/game":
                     appid = core.game_id(p("appid"))
+                    live = None
+                    current_error = ""
+                    try:
+                        live = core.current(appid, p("steam_user") or None)
+                    except (core.VaultError, OSError) as exc:
+                        current_error = str(exc)
                     self.json(200, {"appid": appid,
                                     "presets": core.profiles_for(appid),
-                                    "current": core.current(appid, p("steam_user") or None)})
+                                    "current": live,
+                                    "current_error": current_error})
                     return
                 if parsed.path == "/api/export":
                     if p("token") != csrf:
