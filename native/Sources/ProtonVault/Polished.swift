@@ -19,6 +19,7 @@ struct PolishedVaultView: View {
     @State private var selection: String? = "home"
     @State private var filter = ""
     @State private var tab = "Presets"
+    @State private var noteDraft = ""
     @State private var editing: Preset?
     @State private var applying: Preset?
     @State private var deleting: Preset?
@@ -113,6 +114,7 @@ struct PolishedVaultView: View {
         .onChange(of: selection) { _ in
             tab = "Presets"
             reloadLive()
+            if let game = selectedGame { noteDraft = UserDefaults.standard.string(forKey: "ProtonVault.notes.\(game.id)") ?? "" }
         }
         .onChange(of: account) { _ in reloadLive() }
         .sheet(item: $editing) { preset in
@@ -334,11 +336,17 @@ struct PolishedVaultView: View {
                             .font(.callout).foregroundStyle(.secondary).lineLimit(2)
                     }
                     Spacer(minLength: 0)
+                    Button {
+                        guard let url = URL(string: "steam://nav/games/details/\(game.id)") else { return }
+                        if !NSWorkspace.shared.open(url) { notify("Steam could not open this game page.") }
+                    } label: { Label("Open in Steam", systemImage: "arrow.up.right.square") }
+                        .help("Open this game's library page in Steam")
                 }
                 Picker("Game tab", selection: $tab) {
                     Text("Presets").tag("Presets")
                     Text("Configuration").tag("Configuration")
                     Text("Game Info").tag("Game Info")
+                    Text("Notes").tag("Notes")
                 }.pickerStyle(.segmented).labelsHidden()
 
                 if tab == "Presets" {
@@ -389,7 +397,7 @@ struct PolishedVaultView: View {
                             }
                         }
                     }
-                } else {
+                } else if tab == "Game Info" {
                     panel {
                         VStack(alignment: .leading, spacing: 13) {
                             Text("Game Information").font(.title2.bold())
@@ -397,6 +405,27 @@ struct PolishedVaultView: View {
                             LabeledContent("Steam AppID", value: game.id)
                             LabeledContent("Saved presets", value: "\(saved.count)")
                             LabeledContent("Installed", value: games.contains(game) ? "Detected" : "Not detected")
+                        }
+                    }
+                } else {
+                    panel {
+                        VStack(alignment: .leading, spacing: 13) {
+                            Text("Personal Notes").font(.title2.bold())
+                            Text("Notes stay on this Mac and are never included in shared presets.")
+                                .font(.callout).foregroundStyle(.secondary)
+                            TextEditor(text: $noteDraft)
+                                .font(.body).frame(minHeight: 170)
+                                .padding(6).background(VaultStyle.canvas, in: RoundedRectangle(cornerRadius: 8))
+                                .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(VaultStyle.stroke))
+                            HStack {
+                                Spacer()
+                                Button("Save Notes") {
+                                    UserDefaults.standard.set(noteDraft, forKey: "ProtonVault.notes.\(game.id)")
+                                    notify("Notes saved locally.")
+                                }
+                                .buttonStyle(.borderedProminent)
+                                .disabled(noteDraft.count > 10_000)
+                            }
                         }
                     }
                 }
