@@ -13,8 +13,15 @@ rm -rf "$APP" "$ICONSET"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$ICONSET"
 cp "$BIN" "$APP/Contents/MacOS/ProtonVault"
 
-# Generate a native macOS icon from the approved P mark. No third-party image dependencies.
-swift branding/IconRenderer.swift "$MASTER"
+# Render the existing repository SVG as our one source of truth for both
+# the application icon and the in-app sidebar brand image.
+# macOS sips cannot decode SVG directly; use Apple's WebKit via a small
+# Swift renderer and confirm the resulting image before packaging.
+swift branding/SVGIconRenderer.swift \
+  branding/protonvault-mark.svg "$MASTER"
+sips -g pixelWidth -g pixelHeight "$MASTER" | grep -q 'pixelWidth: 1024'
+sips -g pixelWidth -g pixelHeight "$MASTER" | grep -q 'pixelHeight: 1024'
+cp "$MASTER" "$APP/Contents/Resources/ProtonVault-Brand.png"
 icon_png() {
   local logical="$1" scale="$2" actual="$3" suffix=""
   if [ "$scale" = 2 ]; then suffix="@2x"; fi
