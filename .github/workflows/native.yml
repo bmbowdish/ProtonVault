@@ -12,6 +12,8 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+      - name: Run native regression tests
+        run: cd native && swift test
       - name: Compile and package app with 10 icon sizes
         run: bash native/build-app.sh
       - name: Verify native app metadata and icon

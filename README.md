@@ -23,7 +23,7 @@ A native macOS configuration manager for Steam and [NotProton](https://github.co
 
 Found a configuration that finally works? Save it. Want to experiment with another graphics backend? Keep your working configuration and create another preset.
 
-ProtonVault keeps your per-game Steam launch options and compatibility tool settings together, so you can restore them without remembering every environment variable.
+ProtonVault keeps your per-game Steam launch options and compatibility tool settings together, so you can copy the exact launch options and restore the compatibility tool without remembering every environment variable.
 
 ## Features
 
@@ -57,7 +57,7 @@ These are illustrative configurations, not tested performance recommendations.
 2. Extract `ProtonVault.app` and move it to Applications.
 3. Open ProtonVault, select **Plugin → Install Plugin**, and restart Steam.
 4. Select a game, click **Capture Current**, and save your preset.
-5. To restore a configuration, completely quit Steam and click **Apply**.
+5. To restore a compatibility tool, completely quit Steam and click **Apply Tool**. Reopen Steam, use **Copy Launch Options**, and paste manually into Properties → General → Launch Options. Check NotProton for any required prefix rebuild.
 
 No Python, browser server or Terminal is required to use the packaged native app.
 
@@ -97,7 +97,7 @@ Online sharing is not implemented yet. Nothing is collected or published automat
 ## Safety and compatibility
 
 > [!IMPORTANT]
-> Quit Steam completely before applying presets. Review imported launch options before restoring them: they may contain executable commands, private paths or credentials.
+> Quit Steam completely before applying compatibility tools. ProtonVault never automatically writes custom launch options or rebuilds prefixes. Review imported launch options before manually pasting them: they may contain executable commands, private paths or credentials.
 
 ProtonVault backs up modified Steam configuration files and refuses to invent missing compatibility tool mappings. Capture, save, import and export do not modify Steam settings. The NotProton plugin is a marker, not a live preset switcher or a dedicated Steam Properties tab.
 

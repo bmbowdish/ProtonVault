@@ -122,13 +122,13 @@ class PresetTests(unittest.TestCase):
               "compat_tool": "CrossOver-Rosetta", "executable_name": "Launcher.exe"})
         with patch.object(core, "steam_running", return_value=False):
             applied = core.apply_profile("346110", p["id"])
-        self.assertEqual(len(applied["backups"]), 2)
+        self.assertEqual(len(applied["backups"]), 1)
         for backup in applied["backups"]:
             self.assertTrue(pathlib.Path(backup).exists())
         local = (self.steam / "userdata/12345/config/localconfig.vdf").read_text()
         compat = (self.steam / "config/config.vdf").read_text()
         self.assertIn('"LastPlayed" "111"', local)
-        self.assertIn("PROTON_NO_FSYNC=1 %command% -dx12", local)
+        self.assertEqual(local, LOCAL)
         self.assertEqual(core.scalar(compat, core.TOOL_ROOT + ["346110", "name"]), "CrossOver-Rosetta")
         self.assertNotIn("Launcher.exe", local)
 

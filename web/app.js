@@ -119,7 +119,7 @@ function renderPresets() {
       (p.compat_tool ? '<span class="tag">' + safeText(p.compat_tool) + '</span>' : '') +
       (p.executable_name ? '<span class="tag">EXE · ' + safeText(p.executable_name) + '</span>' : '') +
       '</div><div class="preset-actions">' +
-      '<button class="primary-btn" data-do="apply">Apply</button>' +
+      '<button class="primary-btn" data-do="apply">Apply Tool</button><button data-do="copy">Copy Launch Options</button>' +
       '<button class="subtle-btn" data-do="edit">Load into editor</button>' +
       '<button class="subtle-btn" data-do="export">Export</button>' +
       '<button class="danger-btn" data-do="delete">Delete</button></div>';
@@ -136,13 +136,16 @@ async function onPreset(verb, preset) {
       $("exeName").value = preset.executable_name;
       $("presetName").focus();
       notify("Loaded into editor. Save creates a separate preset.");
+    } else if (verb === "copy") {
+      await navigator.clipboard.writeText(preset.launch_options);
+      notify("Paste into Steam Properties → General → Launch Options.");
     } else if (verb === "apply") {
       const answer = window.confirm('Apply "' + preset.name + '" to ' + state.gameName
         + '?\n\nClose Steam completely before continuing. ProtonVault will back up changed files. '
-        + 'Executable paths are intentionally not restored.');
+        + 'Launch options are protected. Copy and paste them manually in Steam.');
       if (!answer) return;
       const result = await action({action:"apply", appid:state.appid, id:preset.id, steam_user:selectedUser()});
-      notify("Applied successfully. " + result.backups.length + " backup file(s) created. Restart Steam.");
+      notify("Compatibility tool applied. Launch options unchanged. " + result.backups.length + " backup file(s) created. Restart Steam and paste saved launch options manually.");
       await loadGame(state.appid);
     } else if (verb === "export") {
       window.location.href = "/api/export?" + qs({appid:state.appid, id:preset.id, token:state.csrf});

@@ -17,6 +17,7 @@ struct VDF {
     struct Token { let value: String; let range: Range<String.Index>; let brace: Bool }
     let source: String
     var fields: [[String]: Token] = [:]
+    var blockEnds: [[String]: String.Index] = [:]
     init(_ source: String) throws {
         self.source = source
         let regex = try NSRegularExpression(pattern: #"//[^\r\n]*|"(?:\\.|[^"\\])*"|[{}]|[^\s{}"]+"#)
@@ -39,7 +40,7 @@ struct VDF {
             while i < tokens.count {
                 let key = tokens[i]; i += 1
                 if key.brace {
-                    if key.value == "}" && nested { return }
+                    if key.value == "}" && nested { blockEnds[path] = key.range.lowerBound; return }
                     throw VaultFailure(message: "Invalid Steam configuration.")
                 }
                 guard i < tokens.count else { throw VaultFailure(message: "Missing Steam value.") }
@@ -56,11 +57,32 @@ struct VDF {
     }
     func value(_ path: [String]) -> String? { fields[path.map { $0.lowercased() }]?.value }
     func replacing(_ path: [String], with value: String) throws -> String {
-        guard let token = fields[path.map({ $0.lowercased() })] else { throw VaultFailure(message: "Setting not found. Set it in Steam once before restoring.") }
-        guard !value.contains("\0") else { throw VaultFailure(message: "Invalid launch options.") }
+        guard !value.contains("\0"), !path.isEmpty else { throw VaultFailure(message: "Invalid setting.") }
+        func quote(_ text: String) -> String {
+            "\"" + text.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"") + "\""
+        }
+        let normalized = path.map { $0.lowercased() }
         var result = source
-        result.replaceSubrange(token.range, with: "\"" + value.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"") + "\"")
-        _ = try VDF(result)
+        if let token = fields[normalized] {
+            result.replaceSubrange(token.range, with: quote(value))
+        } else {
+            // Insert only below a known existing parent; do not reconstruct the file.
+            guard let parentCount = (1..<path.count).reversed().first(where: {
+                blockEnds[Array(normalized.prefix($0))] != nil
+            }), let end = blockEnds[Array(normalized.prefix(parentCount))] else {
+                throw VaultFailure(message: "Steam settings block not found.")
+            }
+            guard !(parentCount..<path.count - 1).contains(where: {
+                fields[Array(normalized.prefix($0 + 1))] != nil
+            }) else { throw VaultFailure(message: "Steam setting conflicts with a scalar.") }
+            guard blockEnds[normalized] == nil else { throw VaultFailure(message: "Steam setting conflicts with a block.") }
+            var fragment = quote(path.last!) + " " + quote(value) + "\n"
+            for part in path[parentCount..<path.count - 1].reversed() {
+                fragment = quote(part) + "\n{\n" + fragment + "}\n"
+            }
+            result.insert(contentsOf: "\n" + fragment, at: end)
+        }
+        guard try VDF(result).value(path) == value else { throw VaultFailure(message: "Steam setting verification failed.") }
         return result
     }
 }
@@ -76,6 +98,20 @@ enum Vault {
         ((try? fm.contentsOfDirectory(atPath: steam.appendingPathComponent("userdata").path)) ?? []).filter {
             !$0.isEmpty && $0.allSatisfy(\.isNumber) && fm.fileExists(atPath: local($0).path)
         }.sorted()
+    }
+    static func accountLabel(_ user: String) -> String {
+        guard let records = try? read(steam.appendingPathComponent("config/loginusers.vdf")) else { return "Steam account " + user }
+        return accountLabel(user, records: records)
+    }
+    static func accountLabel(_ user: String, records: VDF) -> String {
+        guard let id = UInt32(user) else { return "Steam account " + user }
+        let path = ["users", String(76561197960265728 + UInt64(id))]
+        let persona = records.value(path + ["PersonaName"]) ?? ""
+        let name = records.value(path + ["AccountName"]) ?? ""
+        if !persona.isEmpty && !name.isEmpty && persona != name { return persona + " (" + name + ")" }
+        if !persona.isEmpty { return persona }
+        if !name.isEmpty { return name }
+        return "Steam account " + user
     }
     static func local(_ user: String) -> URL { steam.appendingPathComponent("userdata/\(user)/config/localconfig.vdf") }
     static var config: URL { steam.appendingPathComponent("config/config.vdf") }
@@ -97,7 +133,8 @@ enum Vault {
     static func capture(_ game: Game, user: String) throws -> Preset {
         guard users().contains(user) else { throw VaultFailure(message: "Select a Steam account.") }
         let v = try read(local(user))
-        return Preset(appid: game.id, game_name: game.name, name: "", launch_options: v.value(appRoot + [game.id,"LaunchOptions"]) ?? "", compat_tool: (try? read(config).value(toolRoot + [game.id,"name"])) ?? "", executable_name: "")
+        let c = try read(config)
+        return Preset(appid: game.id, game_name: game.name, name: "", launch_options: v.value(appRoot + [game.id,"LaunchOptions"]) ?? "", compat_tool: c.value(toolRoot + [game.id,"name"]) ?? "", executable_name: "")
     }
     static func save(_ presets: [Preset]) throws {
         try fm.createDirectory(at: store.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -107,25 +144,75 @@ enum Vault {
         guard fm.fileExists(atPath: store.path) else { return [] }
         return try JSONDecoder().decode([Preset].self, from: Data(contentsOf: store))
     }
-    static func apply(_ p: Preset, user: String) throws {
+    static var steamRunning: Bool {
+        NSWorkspace.shared.runningApplications.contains { $0.bundleIdentifier == "com.valvesoftware.steam" || ["steam_osx", "steam"].contains($0.executableURL?.lastPathComponent.lowercased() ?? "") }
+    }
+    static func apply(_ p: Preset, user: String, expected: Preset? = nil) throws {
         guard users().contains(user) else { throw VaultFailure(message: "Select a Steam account.") }
         guard !NSWorkspace.shared.runningApplications.contains(where: { $0.bundleIdentifier == "com.valvesoftware.steam" || $0.executableURL?.lastPathComponent.lowercased() == "steam_osx" || $0.executableURL?.lastPathComponent.lowercased() == "steam" }) else { throw VaultFailure(message: "Quit Steam completely before applying a preset.") }
         let l = try read(local(user))
-        var changes = [(local(user), l.source, try l.replacing(appRoot + [p.appid,"LaunchOptions"], with: p.launch_options))]
-        if !p.compat_tool.isEmpty {
-            let c = try read(config)
-            changes.append((config,c.source,try c.replacing(toolRoot + [p.appid,"name"], with: p.compat_tool)))
+        let c = try read(config)
+        let updated = try prepareToolRestore(p, expected: expected, local: l, config: c)
+        guard !steamRunning else { throw VaultFailure(message: "Steam reopened. No changes applied.") }
+        try commitChanges([(config, c.source, updated)])
+    }
+    static func prepareToolRestore(_ p: Preset, expected: Preset?, local: VDF, config: VDF) throws -> String {
+        if let expected {
+            guard expected.appid == p.appid,
+                  (local.value(appRoot + [p.appid,"LaunchOptions"]) ?? "") == expected.launch_options,
+                  (config.value(toolRoot + [p.appid,"name"]) ?? "") == expected.compat_tool else {
+                throw VaultFailure(message: "Configuration changed since preview. Review it again.")
+            }
         }
-        var written: [(URL,String)] = []
+        return try compatibilityOnly(p, config: config)
+    }
+    static func compatibilityOnly(_ p: Preset, config: VDF) throws -> String {
+        let path = toolRoot + [p.appid,"name"]
+        let current = config.value(path) ?? ""
+        if current == p.compat_tool { return config.source }
+        guard !p.compat_tool.isEmpty, !current.isEmpty else {
+            throw VaultFailure(message: "Select the desired compatibility tool manually in Steam.")
+        }
+        return try config.replacing(path, with: p.compat_tool)
+    }
+    static func commitChanges(_ changes: [(URL, String, String)],
+                              write: (URL, String) throws -> Void = { url, value in
+                                  try Data(value.utf8).write(to: url, options: .atomic)
+                              }) throws {
+        var written: [(URL, String, String)] = []
+        var backups: [URL] = []
         do {
             for (url, old, new) in changes where old != new {
-                guard try String(contentsOf: url, encoding: .utf8) == old else { throw VaultFailure(message: "Steam settings changed during restore.") }
-                try fm.copyItem(at: url, to: url.appendingPathExtension("protonvault-\(UUID().uuidString).bak"))
-                try Data(new.utf8).write(to: url, options: .atomic)
-                written.append((url,old))
+                guard try String(contentsOf: url, encoding: .utf8) == old else {
+                    throw VaultFailure(message: "Steam settings changed during restore.")
+                }
+                let backup = url.appendingPathExtension("protonvault-\(UUID().uuidString).bak")
+                try fm.copyItem(at: url, to: backup)
+                backups.append(backup)
+                written.append((url, old, new))
+                try write(url, new)
+                guard try String(contentsOf: url, encoding: .utf8) == new else {
+                    throw VaultFailure(message: "Configuration readback failed.")
+                }
             }
         } catch {
-            for (url, old) in written.reversed() { try? Data(old.utf8).write(to: url, options: .atomic) }
+            var failures: [String] = []
+            for (url, old, new) in written.reversed() {
+                do {
+                    let current = try String(contentsOf: url, encoding: .utf8)
+                    if current == old { continue }
+                    guard current == new else {
+                        throw VaultFailure(message: "External change detected; refusing to overwrite.")
+                    }
+                    try write(url, old)
+                    guard try String(contentsOf: url, encoding: .utf8) == old else {
+                        throw VaultFailure(message: "Recovery readback failed.")
+                    }
+                } catch { failures.append(url.lastPathComponent + ": " + error.localizedDescription) }
+            }
+            if !failures.isEmpty {
+                throw VaultFailure(message: "Restore failed and recovery is incomplete: " + failures.joined(separator: "; ") + ". Backups: " + backups.map { $0.path }.joined(separator: ", "))
+            }
             throw error
         }
     }

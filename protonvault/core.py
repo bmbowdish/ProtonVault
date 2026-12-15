@@ -426,11 +426,8 @@ def apply_profile(appid: object, preset_id: str, user: Optional[str] = None) -> 
     profile = get_profile(appid, preset_id)
     if steam_running():
         raise VaultError("Close Steam completely before applying a preset. Steam can overwrite external edits.")
-    path = localconfig(user)
-    data = read_text(path)
-    updated = replace_game_launch(data, profile["appid"], profile["launch_options"])
-
-    files = [(path, updated)]
+    localconfig(user)  # Validate the selected account without editing its file.
+    files = []
     if profile["compat_tool"]:
         tool_path = steam_home() / "config/config.vdf"
         if not tool_path.exists():
@@ -455,4 +452,4 @@ def apply_profile(appid: object, preset_id: str, user: Optional[str] = None) -> 
             write_steam(target, old_content)
         raise
     return {"applied": True, "backups": [x[2] for x in backups],
-            "note": "The executable filename is stored for reference; no executable path is replaced."}
+            "note": "Launch options are protected. Copy and paste the saved string manually in Steam. No executable path is replaced."}

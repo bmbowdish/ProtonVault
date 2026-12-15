@@ -13,12 +13,11 @@ rm -rf "$APP" "$ICONSET"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$ICONSET"
 cp "$BIN" "$APP/Contents/MacOS/ProtonVault"
 
-# Render the existing repository SVG as our one source of truth for both
-# the application icon and the in-app sidebar brand image.
-# macOS sips cannot decode SVG directly; use Apple's WebKit via a small
-# Swift renderer and confirm the resulting image before packaging.
-swift branding/SVGIconRenderer.swift \
-  branding/protonvault-mark.svg "$MASTER"
+# Rasterize the original SVG using the system Quick Look renderer.
+TMP_ICON="$(mktemp -d)"
+trap 'rm -rf "$TMP_ICON"' EXIT
+qlmanage -t -s 1024 -o "$TMP_ICON" branding/protonvault-mark.svg >/dev/null
+cp "$TMP_ICON/protonvault-mark.svg.png" "$MASTER"
 sips -g pixelWidth -g pixelHeight "$MASTER" | grep -q 'pixelWidth: 1024'
 sips -g pixelWidth -g pixelHeight "$MASTER" | grep -q 'pixelHeight: 1024'
 cp "$MASTER" "$APP/Contents/Resources/ProtonVault-Brand.png"
@@ -52,6 +51,7 @@ cat > "$APP/Contents/Info.plist" <<'EOF'
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleShortVersionString</key><string>0.2.0</string>
 <key>CFBundleVersion</key><string>2</string>
+<key>LSMultipleInstancesProhibited</key><true/>
 <key>LSMinimumSystemVersion</key><string>13.0</string>
 <key>NSHighResolutionCapable</key><true/>
 <key>NSPrincipalClass</key><string>NSApplication</string>

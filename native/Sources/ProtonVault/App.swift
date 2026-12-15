@@ -4,7 +4,7 @@ import UniformTypeIdentifiers
 
 @main struct ProtonVaultApp: App {
     var body: some Scene {
-        WindowGroup { PolishedVaultView().frame(minWidth: 910, minHeight: 600) }
+        Window("ProtonVault", id: "main") { PolishedVaultView().frame(minWidth: 910, minHeight: 600) }
             .defaultSize(width: 1130, height: 735)
     }
 }
@@ -65,8 +65,8 @@ struct VaultView: View {
         }
         .alert("ProtonVault", isPresented: $alert) { Button("OK", role: .cancel) {} } message: { Text(message) }
         .confirmationDialog("Restore this configuration?", isPresented: $confirm, titleVisibility: .visible) {
-            Button("Apply preset") { if let p = pending { perform { try Vault.apply(p,user:user); current = p; message = "Preset applied. Reopen Steam."; alert = true } } }
-        } message: { Text("Quit Steam completely first. Existing configuration files will be backed up. Review launch options before applying.") }
+            Button("Apply preset") { if let p = pending { perform { try Vault.apply(p,user:user); current = try Vault.capture(Game(id:p.appid,name:p.game_name),user:user); message = "Tool applied. Copy saved launch options and paste manually in Steam."; alert = true } } }
+        } message: { Text("Quit Steam completely first. Existing configuration files will be backed up. Launch options are protected and must be copied manually.") }
     }
     var setup: some View {
         ScrollView {
@@ -87,7 +87,7 @@ struct VaultView: View {
                 GroupBox("Steam account") {
                     Picker("Account", selection: $user) {
                         Text("Select account").tag("")
-                        ForEach(users, id: \.self) { Text($0).tag($0) }
+                        ForEach(users, id: \.self) { Text(Vault.accountLabel($0)).tag($0) }
                     }.padding(8)
                 }
                 Text("\(games.count) installed games detected. Choose a game in the sidebar to capture or restore presets.").foregroundStyle(.secondary)
@@ -234,16 +234,47 @@ struct Editor: View {
     let save: (Preset) -> Void
     let cancel: () -> Void
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text("Preset").font(.title2.bold())
-            TextField("Preset name", text: $preset.name)
-            Text("Launch options").font(.headline)
-            TextEditor(text: $preset.launch_options).font(.system(.body, design: .monospaced)).frame(height: 130).border(.quaternary)
-            TextField("Compatibility tool", text: $preset.compat_tool)
-            TextField("Executable filename (optional)", text: $preset.executable_name)
-            Text("Only the filename is stored separately. Raw launch options may contain private paths.").font(.caption).foregroundStyle(.secondary)
-            HStack { Spacer(); Button("Cancel", action: cancel).keyboardShortcut(.cancelAction); Button("Save") { save(preset) }.keyboardShortcut(.defaultAction).disabled(preset.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || preset.executable_name.contains("/") || preset.executable_name.contains("\\")) }
-        }.padding(24).frame(width: 510)
+        VStack(alignment: .leading, spacing: 20) {
+            HStack(spacing: 12) {
+                ProtonVaultBrandIcon(size: 44)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Configure preset").font(.title2.bold())
+                    Text(preset.game_name).foregroundStyle(.secondary)
+                }
+                Spacer()
+            }
+            Divider()
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Preset name").font(.headline)
+                TextField("e.g. Balanced performance", text: $preset.name)
+                    .textFieldStyle(.roundedBorder)
+            }
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Steam launch options").font(.headline)
+                TextEditor(text: $preset.launch_options)
+                    .font(.system(.body, design: .monospaced))
+                    .scrollContentBackground(.hidden)
+                    .padding(8).frame(height: 140)
+                    .background(Color.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 9))
+                    .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(Color.primary.opacity(0.12)))
+                Text("Saved as text only. Copy and paste manually into Steam; ProtonVault never writes launch options.").font(.caption).foregroundStyle(.secondary)
+            }
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Compatibility tool").font(.headline)
+                TextField("Tool identifier", text: $preset.compat_tool)
+                Text("Executable filename (optional)").font(.headline)
+                TextField("Game.exe", text: $preset.executable_name)
+                Text("Filename is reference metadata only. Launch options may contain private paths.").font(.caption).foregroundStyle(.secondary)
+            }
+            Divider()
+            HStack {
+                Spacer()
+                Button("Cancel", action: cancel).keyboardShortcut(.cancelAction)
+                Button("Save preset") { save(preset) }
+                    .buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
+                    .disabled(preset.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || preset.executable_name.contains("/") || preset.executable_name.contains("\\"))
+            }
+        }.padding(26).frame(width: 560)
     }
 }
 
