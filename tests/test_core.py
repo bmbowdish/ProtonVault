@@ -54,6 +54,12 @@ class VDFTests(unittest.TestCase):
         self.assertEqual(core.scalar(changed, path), "DXMT_ENABLE_NVEXT=1 %command%")
         self.assertEqual(core.scalar(changed, core.APP_ROOT + ["346110", "LastPlayed"]), "111")
 
+    def test_can_add_missing_game_entry_without_losing_existing_games(self):
+        new = core.replace_game_launch(LOCAL, "12345", "WINEMSYNC=1 %command%")
+        self.assertEqual(core.scalar(new, core.APP_ROOT + ["12345", "LaunchOptions"]),
+                         "WINEMSYNC=1 %command%")
+        self.assertEqual(core.scalar(new, core.APP_ROOT + ["346110", "LastPlayed"]), "111")
+
     def test_bad_vdf_does_not_get_patched(self):
         with self.assertRaises(core.VaultError):
             core.parse_vdf('"root" { "missing"')
