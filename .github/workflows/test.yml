@@ -1,7 +1,14 @@
 name: Test ProtonVault
 on:
   push:
+    paths:
+      - 'protonvault/**'
+      - 'tests/**'
+      - '.github/workflows/test.yml'
   pull_request:
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   tests:
     strategy:
