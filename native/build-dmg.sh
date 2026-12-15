@@ -10,4 +10,4 @@ ditto "$APP" "$STAGE/ProtonVault.app"
 ln -s /Applications "$STAGE/Applications"
 hdiutil create -ov -volname "ProtonVault" -srcfolder "$STAGE" -format UDZO "$DMG"
 hdiutil verify "$DMG"
-shasum -a 256 "$DMG" > "$DMG.sha256"
+(cd "$(dirname "$DMG")" && shasum -a 256 "$(basename "$DMG")" > "$(basename "$DMG").sha256")

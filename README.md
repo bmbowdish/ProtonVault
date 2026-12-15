@@ -4,7 +4,7 @@
 
 # ProtonVault
 
-**Your games. Your settings. Your presets.**
+**Save and reuse your NotProton game settings on macOS.**
 
 A native macOS configuration manager for Steam and [NotProton](https://github.com/NotProtonNot/NotProton).
 
@@ -19,11 +19,11 @@ A native macOS configuration manager for Steam and [NotProton](https://github.co
 
 ---
 
-## Stop rebuilding your launch options.
+## Why ProtonVault?
 
-Found a configuration that finally works? Save it. Want to experiment with another graphics backend? Keep your working configuration and create another preset.
+I made ProtonVault because I kept changing NotProton settings while testing games and wanted an easy way to save a working setup before trying something else.
 
-ProtonVault keeps your per-game Steam launch options and compatibility tool settings together, so you can copy the exact launch options and restore the compatibility tool without remembering every environment variable.
+You can keep separate presets for DXMT, D3DMetal, FEX or Rosetta, save the full launch-options string and come back to it later. The app does not change how games render.
 
 ## Features
 
@@ -39,6 +39,7 @@ ProtonVault keeps your per-game Steam launch options and compatibility tool sett
 | **Compatibility tool restore** | Restore an existing tool mapping with Steam closed, preview checks, backups and readback verification. |
 | **Prefix safety** | Read NotProton rebuild status when available; never rebuild or delete a prefix automatically. |
 | **Account selection** | Recognizable Steam display/login names with internal numeric identity. |
+| **Game notes** | Keep personal notes for each game on your Mac, separate from exported presets. |
 | **Local by default** | No account registration or online service required for local preset management. |
 
 ### One game. Different configurations.
@@ -80,11 +81,11 @@ ProtonVault preserves launch options verbatim rather than hard-coding every poss
 ## Alpha validation
 
 - Tested on Apple Silicon M4, macOS 27.2 and NotProton CrossOver 41428.
-- 33 native regression tests and 10 legacy Python tests passed, with live-only tests excluded from the final offline suite.
+- 33 native regression tests and 10 legacy Python tests passed. A separate opt-in test verified both runner-switch directions on a real Steam installation.
 - Real RDR2 FEX → Rosetta → FEX configuration round trip passed; original Steam configuration and launch-options file verified byte-for-byte.
 - Live RDR2 launch-options capture and JSON round trip passed.
 
-**Known limitations:** prefix-status requests may time out; live capture requires Steam's existing loopback debugging interface. Tool changes are offline only. A dedicated Steam sidebar, automatic prefix rebuilding, gameplay verification after switching, community sharing and notarization are not included. Other macOS versions and chips have not been independently tested.
+**Known limitations:** prefix-status requests may time out; live capture requires Steam's existing loopback debugging interface. Tool changes are offline only. A dedicated Steam sidebar, automatic prefix rebuilding, gameplay verification after switching, community sharing and notarization are not included. Other macOS versions and chips have not been independently tested. The macOS 13+ deployment target is not a guarantee of compatibility with every release.
 
 ## Community Presets
 

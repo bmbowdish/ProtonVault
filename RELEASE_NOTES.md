@@ -1,27 +1,34 @@
-# ProtonVault 0.2.0 Alpha 1
+This is the first public alpha of ProtonVault. I started this project because I wanted to keep my working NotProton configurations without having to remember every launch option whenever I switched settings.
 
-Save your working Steam and NotProton configurations, experiment with alternatives, and return to your preferred settings without remembering every launch argument.
+## What's in this build
 
-## What's included
+- Native macOS app with a searchable Steam library, game artwork and personal notes.
+- Save multiple presets for each game, edit them and import/export JSON files.
+- Capture your current Steam launch options and compatibility tool.
+- Copy saved launch options in one click. ProtonVault never overwrites your custom launch options automatically.
+- Restore compatibility tools with Steam closed, including FEX and Rosetta.
+- Configuration previews, backups, conflict checks and verification after writing.
+- Steam account names instead of raw user IDs.
+- Live configuration reading and NotProton prefix-status checks when the local interface is available.
+- One-click installation of the NotProton integration marker.
 
-- Native SwiftUI game library with local Steam artwork, search, light/dark appearance and game notes.
-- Multiple named presets per game, capture, editing, import/export and explicit confirmation before replacing saved snapshots.
-- Steam account display names and account-verified live capture where the existing local debugging interface is available.
-- Complete custom launch-options preservation and manual copy/paste restoration.
-- Compatibility-tool restoration while Steam is closed, with previews, backups, conflict detection and readback.
-- NotProton prefix rebuild warnings, bounded retries and safe unavailable status.
-- One-click NotProton marker installation; no dedicated Steam properties tab yet.
+## Download and install
 
-## Installation
+Download **ProtonVault-0.2.0-alpha.1-arm64.dmg**, open it and drag ProtonVault into Applications. No Python or Terminal needed.
 
-Download the ARM64 DMG, open it and drag ProtonVault to Applications. Apple Silicon only; macOS 13+ is the deployment target, tested on macOS 27.2. This alpha is ad-hoc signed, not notarized. macOS may show a Gatekeeper warning.
+This build is for Apple Silicon. It is ad-hoc signed, not notarized, so macOS may show a security warning. Only open it if you trust the download.
 
-## Validation
+## What I've tested
 
-33 native regression tests and 10 Python tests passed in the offline suite. Actual RDR2 FEX → Rosetta → FEX configuration switching passed, restoring original Steam configuration and preserving launch options byte-for-byte. Live RDR2 capture also passed.
+- 33 Swift regression tests and 10 Python tests passed.
+- RDR2: FEX → Rosetta → FEX on an actual Steam installation. Both changes were read back successfully, the original configuration was restored byte-for-byte, and launch options were untouched.
+- Live RDR2 configuration capture and preset JSON round trip.
+- Tested on a Mac mini M4, macOS 27.2 and NotProton CrossOver 41428.
 
-## Alpha limitations
+## Before you use it
 
-Quit Steam before applying a compatibility tool. Paste launch options manually. Prefix status may time out; use NotProton's own rebuild controls and prefer backup first. No automatic prefix changes, live tool switching, gameplay verification after runner changes, community sharing or notarization. Interactive UI and wider hardware coverage remain incomplete.
+This is an alpha, not a stable release. Close Steam before applying a compatibility tool. Paste saved launch options manually into Steam's Properties → General → Launch Options. If NotProton needs a prefix rebuild, use its own controls and back up first.
 
-Report reproducible issues with macOS, chip, NotProton version and game AppID; remove private paths and credentials from logs.
+Prefix-status requests can still time out. Switching has been verified at the configuration level, not through gameplay in both runners. The dedicated Steam Properties tab and community presets are planned, not included. Other Macs and macOS versions still need testing.
+
+If you try it, please report any problems under [Issues](https://github.com/flixerdev/ProtonVault/issues), including your Mac model, macOS version, NotProton version and game. Remove personal paths and credentials from any logs you share.
