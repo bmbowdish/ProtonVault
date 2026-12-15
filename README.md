@@ -29,13 +29,13 @@ It **does not** inject an in-game HUD or add any game rendering options. There i
 | Custom executable | Filename only, e.g. `ACOdyssey.exe`; no absolute path or executable bytes |
 | Metadata | Preset name, game name, Steam AppID, creation date |
 | Presets | Unlimited snapshots per game |
-| Import/export | Portable `protonvault.preset.v1` JSON with no local paths |
+| Import/export | Portable `protonvault.preset.v1` JSON; exe metadata contains only a filename |
 
 Launch options are captured **verbatim**. That is deliberate: hard-coding every DXMT/D3DMetal/NotProton option would make snapshots stale as soon as NotProton gains a new setting. It also means your custom launch arguments are kept intact.
 
 ### Getting started
 
-Requires macOS, Steam with NotProton, and Python 3 (standard library only).
+Requires macOS, Steam with NotProton, and Python 3.10+ (standard library only).
 
 ```bash
 git clone https://github.com/flixerdev/ProtonVault.git
@@ -84,7 +84,7 @@ python3 -m protonvault apply 346110 PRESET_ID
 - Steam files are modified only on explicit **Apply**, never on save, capture, import or export.
 - The VDF patcher edits the exact string value in place rather than reserializing the whole Steam configuration.
 - Existing Steam game entries are required. If a mapping is missing, applying a preset that requires it is refused rather than inventing a tool configuration.
-- Preset exports contain the complete launch-options string, **which may include tokens, credentials or other sensitive values you entered**. Check before sharing.
+- Preset exports contain the complete launch-options string, **which may include tokens, credentials or other sensitive values you entered**. Check before sharing. NotProton's custom-executable setting may itself embed an absolute path **inside the raw launch-options string**. The separate filename field is path-free, but the launch-options field is deliberately preserved verbatim.
 - Imported presets never apply automatically. Cross-game imports require explicit targeting and a confirmation in the interface.
 - Steam's internal configuration format and NotProton's UI can change; this is a preview and not an official NotProton integration.
 
