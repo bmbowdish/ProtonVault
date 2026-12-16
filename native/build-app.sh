@@ -13,14 +13,13 @@ rm -rf "$APP" "$ICONSET"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$ICONSET"
 cp "$BIN" "$APP/Contents/MacOS/ProtonVault"
 
-# Rasterize the original SVG using the system Quick Look renderer.
-TMP_ICON="$(mktemp -d)"
-trap 'rm -rf "$TMP_ICON"' EXIT
-qlmanage -t -s 1024 -o "$TMP_ICON" branding/protonvault-mark.svg >/dev/null
-cp "$TMP_ICON/protonvault-mark.svg.png" "$MASTER"
+# Render a transparent logo directly, without Quick Look white matte.
+swift branding/render-logo.swift "$MASTER"
 sips -g pixelWidth -g pixelHeight "$MASTER" | grep -q 'pixelWidth: 1024'
 sips -g pixelWidth -g pixelHeight "$MASTER" | grep -q 'pixelHeight: 1024'
 cp "$MASTER" "$APP/Contents/Resources/ProtonVault-Brand.png"
+# The Dock/Finder tile is separate from the transparent in-app mark.
+swift branding/render-logo.swift "$MASTER" --app-icon
 icon_png() {
   local logical="$1" scale="$2" actual="$3" suffix=""
   if [ "$scale" = 2 ]; then suffix="@2x"; fi
@@ -50,7 +49,7 @@ cat > "$APP/Contents/Info.plist" <<'EOF'
 <key>CFBundleIconFile</key><string>ProtonVault.icns</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleShortVersionString</key><string>0.2.0</string>
-<key>CFBundleVersion</key><string>2</string>
+<key>CFBundleVersion</key><string>3</string>
 <key>LSMultipleInstancesProhibited</key><true/>
 <key>LSMinimumSystemVersion</key><string>13.0</string>
 <key>NSHighResolutionCapable</key><true/>

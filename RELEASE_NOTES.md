@@ -1,34 +1,26 @@
-This is the first public alpha of ProtonVault. I started this project because I wanted to keep my working NotProton configurations without having to remember every launch option whenever I switched settings.
+The second alpha is mainly a UI update. I wanted ProtonVault to feel more like a native Mac app and make saved configurations easier to read without digging through launch options.
 
-## What's in this build
+### What's new
 
-- Native macOS app with a searchable Steam library, game artwork and personal notes.
-- Save multiple presets for each game, edit them and import/export JSON files. Export a preset and send the JSON to a friend so they can import and reuse your setup. Review personal paths or credentials before sharing; they will need the relevant game and compatible tools.
-- Capture your current Steam launch options and compatibility tool.
-- Copy saved launch options in one click. ProtonVault never overwrites your custom launch options automatically.
-- Restore compatibility tools with Steam closed, including FEX and Rosetta.
-- Configuration previews, backups, conflict checks and verification after writing.
-- Steam account names instead of raw user IDs.
-- Live configuration reading and NotProton prefix-status checks when the local interface is available.
-- One-click installation of the NotProton integration marker.
+- Redesigned library with recent games, artwork and preset counts.
+- Dark navy theme, light mode, a new app icon and a collapsible sidebar.
+- Visual preset editor for common NotProton settings, with raw launch options still available.
+- Preset cards show the emulator, backend, MSync, MetalFX, HUD and resolution settings. Expand a card to see more.
+- Quick Search (⌘K) for games, presets and actions, plus right-click shortcuts.
+- Game pages now show Steam store information and reviews when available, with buttons to launch installed games or open their Steam page.
+- Notifications, auto-hiding scrollbars and several fixes for UI flicker and artwork loading.
+- Import validation and protection against overwriting a damaged preset library.
 
-## Download and install
+Existing presets remain compatible. Older presets without a saved defaults snapshot show the current local defaults, not historical ones.
 
-Download **ProtonVault-0.2.0-alpha.1-arm64.dmg**, open it and drag ProtonVault into Applications. No Python or Terminal needed.
+### Installing
 
-This build is for Apple Silicon. It is ad-hoc signed, not notarized, so macOS may show a security warning. Only open it if you trust the download.
+Download the ARM64 DMG below, open it and drag ProtonVault into Applications. You can replace the previous app without deleting your saved presets. The build is ad-hoc signed, not notarized, so macOS may show a security warning.
 
-## What I've tested
+### Testing and limitations
 
-- 33 Swift regression tests and 10 Python tests passed.
-- RDR2: FEX → Rosetta → FEX on an actual Steam installation. Both changes were read back successfully, the original configuration was restored byte-for-byte, and launch options were untouched.
-- Live RDR2 configuration capture and preset JSON round trip.
-- Tested on a Mac mini M4, macOS 27.2 and NotProton CrossOver 41428.
+57 Swift tests and 10 Python tests passed on my Mac mini M4. One opt-in test that changes real Steam configuration was skipped for this release. Live configuration reads, prefix-status checks and Steam store lookups were tested. Other Mac models and macOS versions still need testing.
 
-## Before you use it
+As before, quit Steam before applying a compatibility tool. Launch options are copy-only and must be pasted manually. ProtonVault does not rebuild prefixes automatically. Community sharing is not available yet.
 
-This is an alpha, not a stable release. Close Steam before applying a compatibility tool. Paste saved launch options manually into Steam's Properties → General → Launch Options. If NotProton needs a prefix rebuild, use its own controls and back up first.
-
-Prefix-status requests can still time out. Switching has been verified at the configuration level, not through gameplay in both runners. The dedicated Steam Properties tab and community presets are planned, not included. Other Macs and macOS versions still need testing.
-
-If you try it, please report any problems under [Issues](https://github.com/flixerdev/ProtonVault/issues), including your Mac model, macOS version, NotProton version and game. Remove personal paths and credentials from any logs you share.
+If something breaks, please open an issue with your Mac model, macOS version, NotProton version and game. Remove private paths or credentials from any logs you share.

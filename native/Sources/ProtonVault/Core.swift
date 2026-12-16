@@ -11,6 +11,7 @@ struct Preset: Codable, Identifiable {
     var compat_tool: String
     var executable_name: String
     var id = UUID()
+    var default_snapshot: [String: String]? = nil
 }
 struct VaultFailure: LocalizedError { let message: String; var errorDescription: String? { message } }
 struct VDF {
@@ -134,15 +135,38 @@ enum Vault {
         guard users().contains(user) else { throw VaultFailure(message: "Select a Steam account.") }
         let v = try read(local(user))
         let c = try read(config)
-        return Preset(appid: game.id, game_name: game.name, name: "", launch_options: v.value(appRoot + [game.id,"LaunchOptions"]) ?? "", compat_tool: c.value(toolRoot + [game.id,"name"]) ?? "", executable_name: "")
+        let tool = c.value(toolRoot + [game.id,"name"]) ?? ""
+        return Preset(appid: game.id, game_name: game.name, name: "", launch_options: v.value(appRoot + [game.id,"LaunchOptions"]) ?? "", compat_tool: tool, executable_name: "", default_snapshot: PresetSummary.localDefaults(tool))
     }
-    static func save(_ presets: [Preset]) throws {
-        try fm.createDirectory(at: store.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try JSONEncoder().encode(presets).write(to: store, options: .atomic)
+    static func validatePreset(_ p: Preset, appid: String? = nil) throws {
+        guard p.schema == "protonvault.preset.v1",
+              UInt32(p.appid) != nil, p.appid.allSatisfy({ $0.isASCII && $0.isNumber }),
+              appid == nil || p.appid == appid,
+              !p.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              !p.game_name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              !p.executable_name.contains("/"), !p.executable_name.contains("\\"),
+              !p.compat_tool.contains("/"), !p.compat_tool.contains("\\"), p.compat_tool != ".", p.compat_tool != "..",
+              p.launch_options.utf8.count <= 262_144 else {
+            throw VaultFailure(message: "Invalid preset format or wrong game.")
+        }
     }
-    static func load() throws -> [Preset] {
-        guard fm.fileExists(atPath: store.path) else { return [] }
-        return try JSONDecoder().decode([Preset].self, from: Data(contentsOf: store))
+    static func decodePresets(_ data: Data) throws -> [Preset] {
+        let values = try JSONDecoder().decode([Preset].self, from: data)
+        guard Set(values.map(\.id)).count == values.count else { throw VaultFailure(message: "Duplicate preset identifiers.") }
+        for p in values { try validatePreset(p) }
+        return values
+    }
+    static func save(_ presets: [Preset], to url: URL = store) throws {
+        let bytes = try JSONEncoder().encode(presets)
+        _ = try decodePresets(bytes)
+        // Refuse to overwrite a malformed existing library.
+        if fm.fileExists(atPath: url.path) { _ = try decodePresets(Data(contentsOf: url)) }
+        try fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try bytes.write(to: url, options: .atomic)
+    }
+    static func load(from url: URL = store) throws -> [Preset] {
+        guard fm.fileExists(atPath: url.path) else { return [] }
+        return try decodePresets(Data(contentsOf: url))
     }
     static var steamRunning: Bool {
         NSWorkspace.shared.runningApplications.contains { $0.bundleIdentifier == "com.valvesoftware.steam" || ["steam_osx", "steam"].contains($0.executableURL?.lastPathComponent.lowercased() ?? "") }

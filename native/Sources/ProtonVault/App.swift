@@ -6,6 +6,7 @@ import UniformTypeIdentifiers
     var body: some Scene {
         Window("ProtonVault", id: "main") { PolishedVaultView().frame(minWidth: 910, minHeight: 600) }
             .defaultSize(width: 1130, height: 735)
+            .windowStyle(.hiddenTitleBar)
     }
 }
 struct VaultView: View {
@@ -229,65 +230,12 @@ struct VaultView: View {
         perform { let encoder = JSONEncoder(); encoder.outputFormatting = [.prettyPrinted,.sortedKeys]; try encoder.encode(p).write(to: url, options: .atomic) }
     }
 }
-struct Editor: View {
-    @State var preset: Preset
-    let save: (Preset) -> Void
-    let cancel: () -> Void
-    var body: some View {
-        VStack(alignment: .leading, spacing: 20) {
-            HStack(spacing: 12) {
-                ProtonVaultBrandIcon(size: 44)
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Configure preset").font(.title2.bold())
-                    Text(preset.game_name).foregroundStyle(.secondary)
-                }
-                Spacer()
-            }
-            Divider()
-            VStack(alignment: .leading, spacing: 8) {
-                Text("Preset name").font(.headline)
-                TextField("e.g. Balanced performance", text: $preset.name)
-                    .textFieldStyle(.roundedBorder)
-            }
-            VStack(alignment: .leading, spacing: 8) {
-                Text("Steam launch options").font(.headline)
-                TextEditor(text: $preset.launch_options)
-                    .font(.system(.body, design: .monospaced))
-                    .scrollContentBackground(.hidden)
-                    .padding(8).frame(height: 140)
-                    .background(Color.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 9))
-                    .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(Color.primary.opacity(0.12)))
-                Text("Saved as text only. Copy and paste manually into Steam; ProtonVault never writes launch options.").font(.caption).foregroundStyle(.secondary)
-            }
-            VStack(alignment: .leading, spacing: 8) {
-                Text("Compatibility tool").font(.headline)
-                TextField("Tool identifier", text: $preset.compat_tool)
-                Text("Executable filename (optional)").font(.headline)
-                TextField("Game.exe", text: $preset.executable_name)
-                Text("Filename is reference metadata only. Launch options may contain private paths.").font(.caption).foregroundStyle(.secondary)
-            }
-            Divider()
-            HStack {
-                Spacer()
-                Button("Cancel", action: cancel).keyboardShortcut(.cancelAction)
-                Button("Save preset") { save(preset) }
-                    .buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
-                    .disabled(preset.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || preset.executable_name.contains("/") || preset.executable_name.contains("\\"))
-            }
-        }.padding(26).frame(width: 560)
-    }
-}
-
 struct GameArt: View {
     let game: Game
     let size: CGFloat
     var body: some View {
-        let cache = Vault.steam.appendingPathComponent("appcache/librarycache")
-        let candidates = [cache.appendingPathComponent("\(game.id)_icon.jpg"), cache.appendingPathComponent("\(game.id)_library_600x900.jpg"), cache.appendingPathComponent("\(game.id)/library_600x900.jpg")]
-        let local = candidates.lazy.compactMap { NSImage(contentsOf: $0) }.first
-        Group {
-            if let local = local { Image(nsImage: local).resizable().scaledToFill() }
-            else { Image(systemName: "gamecontroller").font(.system(size: size * 0.48)).foregroundStyle(Color.accentColor).frame(maxWidth: .infinity, maxHeight: .infinity).background(Color.accentColor.opacity(0.10)) }
+        AsyncSteamArt(appid: game.id, kind: .largeIcon) {
+            Image(systemName: "gamecontroller").font(.system(size: size * 0.48)).foregroundStyle(Color.accentColor).frame(maxWidth: .infinity, maxHeight: .infinity).background(Color.accentColor.opacity(0.10))
         }.frame(width: size, height: size).clipShape(RoundedRectangle(cornerRadius: size * 0.15))
     }
 }

@@ -30,7 +30,7 @@ enum LiveSteam {
         return JSON.stringify({accountBefore,accountAfter:globalThis.loginStore?.currentUser?.accountName,appid:d?.unAppID,launch:d?.strLaunchOptions,tool:d?.strCompatToolName})})()
         """
         let snapshot = try validate(try await evaluate(expression), appid: id, account: account)
-        return Preset(appid: game.id, game_name: game.name, name: "", launch_options: snapshot.launch, compat_tool: snapshot.tool, executable_name: "")
+        return Preset(appid: game.id, game_name: game.name, name: "", launch_options: snapshot.launch, compat_tool: snapshot.tool, executable_name: "", default_snapshot: PresetSummary.localDefaults(snapshot.tool))
     }
     struct PrefixStatus: Decodable {
         let appid: UInt32

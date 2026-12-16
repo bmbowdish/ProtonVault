@@ -5,29 +5,44 @@ import UniformTypeIdentifiers
 
 private enum VaultStyle {
     static let blue = Color(red: 0.035, green: 0.51, blue: 1)
-    static let surface = Color(nsColor: .controlBackgroundColor)
-    static let canvas = Color(nsColor: .windowBackgroundColor)
-    static let stroke = Color.primary.opacity(0.10)
+    static let surface = VaultTheme.surface
+    static let canvas = VaultTheme.canvas
+    static let stroke = VaultTheme.stroke
     static let corner: CGFloat = 12
 }
 
 struct PolishedVaultView: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage("ProtonVault.appearance") private var appearance = "system"
     @State private var games: [Game] = Vault.games()
     @State private var accounts: [String] = Vault.users()
     @State private var account: String = Vault.users().count == 1 ? Vault.users()[0] : ""
     @State private var presets: [Preset] = []
+    @State private var expandedPresets: Set<UUID> = []
     @State private var selection: String? = "home"
     @State private var filter = ""
+    @AppStorage("ProtonVault.sidebarCollapsed") private var sidebarCollapsed = false
+    @AppStorage("ProtonVault.searchTipDismissed") private var searchTipDismissed = false
+    @State private var globeMonitor: Any?
+
+    @AppStorage("ProtonVault.recentGames") private var recentGameStorage = ""
+    @State private var showPalette = false
+    @State private var pendingCommand: WorkspaceCommand?
+    @State private var pendingCaptureGame: String?
+
     @State private var tab = "Presets"
+    @State private var storeData: [String: StoreSnapshot] = [:]
+    @State private var storeLoading = false
+    @State private var storeTask: Task<Void, Never>?
+
     @State private var noteDraft = ""
     @State private var editing: Preset?
     @State private var applying: Preset?
     @State private var deleting: Preset?
     @State private var showApply = false
     @State private var showDelete = false
-    @State private var alertMessage = ""
-    @State private var showAlert = false
+    @State private var toastQueue = ToastQueue()
+    @State private var toastExpiryTask: Task<Void, Never>?
     @State private var didLoad = false
     @State private var installed = FileManager.default.fileExists(atPath: Vault.plugin.path)
     @State private var live: Preset?
@@ -36,6 +51,7 @@ struct PolishedVaultView: View {
     @State private var liveError: String?
     @State private var liveTask: Task<Void, Never>?
     @State private var liveLoading = false
+    @State private var liveKey = ""
     @State private var prefixStatus: LiveSteam.PrefixStatus?
     @State private var prefixStatusUnavailable = false
     @State private var prefixTask: Task<Void, Never>?
@@ -44,7 +60,7 @@ struct PolishedVaultView: View {
     @State private var prefixBusy = false
     @State private var applyBaseline: Preset?
     @State private var applyAccount = ""
-    private let refreshTimer = Timer.publish(every: 5, on: .main, in: .common).autoconnect()
+
 
     private var library: [Game] {
         var indexed = Dictionary(uniqueKeysWithValues: games.filter { $0.id != "228980" }.map { ($0.id, $0) })
@@ -56,81 +72,143 @@ struct PolishedVaultView: View {
     private var selectedGame: Game? { library.first { $0.id == selection } }
 
     var body: some View {
-        NavigationSplitView {
+        HStack(spacing: 0) {
             VStack(spacing: 0) {
-                HStack(spacing: 10) {
-                    ProtonVaultBrandIcon(size: 37)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("ProtonVault").font(.headline.weight(.bold))
-                        Text("Game configuration manager").font(.caption2).foregroundStyle(.secondary)
-                    }
-                    Spacer(minLength: 0)
-                }.padding(.horizontal, 17).padding(.top, 16).padding(.bottom, 10)
-                List(selection: $selection) {
-                    Section("Workspace") {
-                        sidebarRow("Overview", "house.fill").tag("home")
-                        sidebarRow("Integration", "puzzlepiece.extension").tag("plugin")
-                        HStack(spacing: 9) {
-                            Image(systemName: "globe").frame(width: 22).foregroundStyle(VaultStyle.blue)
-                            Text("Community Presets").lineLimit(1)
-                            Spacer(minLength: 2)
-                            Text("Soon").font(.system(size: 10, weight: .semibold))
-                                .foregroundStyle(VaultStyle.blue)
-                                .padding(.horizontal, 6).padding(.vertical, 3)
-                                .background(VaultStyle.blue.opacity(0.11), in: Capsule())
-                        }.padding(.vertical, 4).tag("community")
-                    }
-                    Section("Games (\(library.count))") {
-                        ForEach(library.filter { filter.isEmpty || $0.name.localizedCaseInsensitiveContains(filter) }) { game in
-                            HStack(spacing: 11) {
-                                GameArt(game: game, size: 28)
-                                Text(game.name).lineLimit(1)
-                            }.padding(.vertical, 4).help(game.name).tag(game.id)
+                WindowDragArea().frame(height: 38)
+                Button(action: toggleSidebar) {
+                    HStack(spacing: 12) {
+                        ProtonVaultBrandIcon(size: 40).frame(width: 44)
+                        if !sidebarCollapsed {
+                            Text("ProtonVault").font(.title3.weight(.semibold)).transition(.opacity)
+                            Spacer(minLength: 0)
+                            Image(systemName: "sidebar.left").foregroundStyle(.secondary)
+                        }
+                    }.frame(maxWidth: .infinity, alignment: sidebarCollapsed ? .center : .leading)
+                    .padding(.horizontal, 12).padding(.vertical, 10)
+                    .contentShape(Rectangle())
+                }.buttonStyle(.plain).keyboardShortcut("\\", modifiers: .command)
+                    .help(sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar")
+                    .accessibilityLabel(sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar")
+                HStack(spacing: 8) {
+                    Button { showPalette = true } label: {
+                        Image(systemName: "magnifyingglass").font(.system(size: 17, weight: .medium))
+                            .frame(width: 38, height: 38)
+                            .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 12))
+                    }.buttonStyle(.plain).keyboardShortcut("k", modifiers: .command)
+                        .help("Command palette (⌘K)").accessibilityLabel("Command palette")
+                    if !sidebarCollapsed {
+                        TextField("Filter games", text: $filter).textFieldStyle(.plain)
+                        if !filter.isEmpty {
+                            Button { filter = "" } label: { Image(systemName: "xmark.circle.fill") }.buttonStyle(.plain)
                         }
                     }
+                }.padding(6).background(Color.primary.opacity(sidebarCollapsed ? 0 : 0.045), in: RoundedRectangle(cornerRadius: 12))
+                    .padding(.horizontal, 12).padding(.bottom, 12)
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 5) {
+                        if !sidebarCollapsed { Text("WORKSPACE").font(.caption.weight(.semibold)).foregroundStyle(.secondary).padding(.horizontal, 10).padding(.bottom, 4) }
+                        navRow("Overview", symbol: "house", id: "home")
+                        navRow("Integration", symbol: "puzzlepiece.extension", id: "plugin")
+                        navRow("Community Presets", symbol: "globe", id: "community", soon: true)
+                        Divider().padding(.vertical, 12)
+                        if !sidebarCollapsed { Text("LIBRARY · \(library.count)").font(.caption.weight(.semibold)).foregroundStyle(.secondary).padding(.horizontal, 10).padding(.bottom, 4) }
+                        ForEach(library.filter { game in
+                            sidebarCollapsed || filter.isEmpty || game.name.localizedCaseInsensitiveContains(filter) ||
+                            presets.contains { $0.appid == game.id && $0.name.localizedCaseInsensitiveContains(filter) }
+                        }) { game in
+                            navRow(game.name, symbol: "gamecontroller", id: game.id, game: game)
+                                .contextMenu { gameQuickActions(game) }
+                        }
+                    }.padding(.horizontal, 12).floatingScrollbar()
                 }
-                .listStyle(.sidebar)
-                .searchable(text: $filter, placement: .sidebar, prompt: "Search games")
                 Divider()
-                HStack(spacing: 10) {
-                    Image(systemName: "internaldrive").font(.title3).foregroundStyle(.secondary).frame(width: 25)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Local library").font(.callout.weight(.medium))
-                        Text("\(presets.count) saved presets · \(library.count) games")
-                            .font(.caption).foregroundStyle(.secondary)
+                HStack(spacing: 8) {
+                    Button(action: refresh) {
+                        Image(systemName: "arrow.clockwise").frame(width: 38, height: 38)
+                            .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 12))
+                    }.buttonStyle(.plain).keyboardShortcut("r", modifiers: .command).help("Refresh library (⌘R)")
+                    if !sidebarCollapsed {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("\(library.count) games · \(presets.count) presets").font(.caption).foregroundStyle(.secondary)
+                        }
+                        Spacer(minLength: 0)
                     }
-                    Spacer()
-                }.padding(14)
-            }
-            .navigationSplitViewColumnWidth(min: 247, ideal: 279, max: 325)
-        } detail: {
+                }.padding(12)
+            }.frame(width: sidebarCollapsed ? 88 : 264)
+                .clipped()
+                .background(VaultTheme.sidebarBackground)
+            Rectangle().fill(VaultStyle.stroke).frame(width: 1)
             Group {
-                if selection == "plugin" { pluginPage }
-                else if selection == "community" { communityPage }
+                if selection == "plugin" { pluginPage.padding(.top, 12) }
+                else if selection == "community" { communityPage.padding(.top, 12) }
                 else if let game = selectedGame { gamePage(game) }
-                else { homePage }
-            }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                .background(VaultStyle.canvas)
+                else { homePage.padding(.top, 12) }
+            }.id(selection)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .background(VaultTheme.workspaceBackground)
+        }
+        .overlay(alignment: .bottomTrailing) {
+            if !toastQueue.items.isEmpty {
+                VaultToastStack(items: toastQueue.items, dismiss: { id in
+                    withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.22)) { toastQueue.dismiss(id) }; scheduleToastExpiry()
+                })
+            }
         }
         .tint(VaultStyle.blue)
         .preferredColorScheme(appearance == "light" ? .light : (appearance == "dark" ? .dark : nil))
-        .toolbar {
-            ToolbarItem(placement: .automatic) {
-                Button(action: refresh) { Label("Refresh", systemImage: "arrow.clockwise") }
-                    .help("Refresh Steam library and account information")
-            }
-        }
+        .ignoresSafeArea(.container, edges: .top)
         .onAppear {
+            if globeMonitor == nil {
+                globeMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+                    guard event.keyCode == 40, event.modifierFlags.contains(.function),
+                          event.modifierFlags.intersection([.command, .control, .option, .shift]).isEmpty,
+                          event.window?.isSheet != true, editing == nil, !showPalette else { return event }
+                    showPalette = true
+                    return nil
+                }
+            }
             guard !didLoad else { return }
             didLoad = true
             do { presets = try Vault.load() } catch { notify(error.localizedDescription) }
         }
+        .onDisappear { if let globeMonitor { NSEvent.removeMonitor(globeMonitor) }; globeMonitor = nil }
         .onChange(of: selection) { _ in
             tab = "Presets"
-            reloadLive()
-            if let game = selectedGame { noteDraft = UserDefaults.standard.string(forKey: "ProtonVault.notes.\(game.id)") ?? "" }
+            liveTask?.cancel()
+            prefixTask?.cancel()
+            storeTask?.cancel()
+            live = nil
+            liveError = nil
+            liveLoading = false
+            prefixStatus = nil
+            prefixStatusUnavailable = false
+            prefixKey = ""
+            prefixBusy = false
+            storeLoading = false
+            if let game = selectedGame {
+                rememberGame(game.id)
+                noteDraft = UserDefaults.standard.string(forKey: "ProtonVault.notes.\(game.id)") ?? ""
+            }
+            if pendingCaptureGame != selection { pendingCaptureGame = nil }
         }
-        .onChange(of: account) { _ in reloadLive() }
+        .task(id: selection) {
+            // Let the new page render before reading Steam or the store cache.
+            try? await Task.sleep(nanoseconds: 80_000_000)
+            guard !Task.isCancelled else { return }
+            reloadLive()
+            reloadStore()
+        }
+        .onChange(of: account) { _ in pendingCaptureGame = nil; reloadLive() }
+        .sheet(isPresented: $showPalette, onDismiss: {
+            let command = pendingCommand
+            pendingCommand = nil
+            command?.perform()
+        }) {
+            WorkspacePalette(commands: workspaceCommands, cancel: { showPalette = false }, execute: {
+                pendingCommand = $0
+                showPalette = false
+            })
+        }
         .sheet(item: $editing) { preset in
             Editor(preset: preset) { changed in
                 if presets.contains(where: { $0.id == changed.id }) {
@@ -141,9 +219,19 @@ struct PolishedVaultView: View {
                     persistPreset(changed)
                 }
             } cancel: { editing = nil }
+            .overlay(alignment: .bottomTrailing) {
+                if !toastQueue.items.isEmpty {
+                    VaultToastStack(items: toastQueue.items, dismiss: { id in
+                        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.22)) { toastQueue.dismiss(id) }; scheduleToastExpiry()
+                    })
+                }
+            }
         }
-        .onReceive(refreshTimer) { _ in
-            if editing == nil && !showApply && selectedGame != nil && !liveLoading { reloadLive() }
+        .task {
+            while !Task.isCancelled {
+                do { try await Task.sleep(nanoseconds: 5_000_000_000) } catch { break }
+                if NSApp.isActive && editing == nil && !showPalette && !showApply && selectedGame != nil && !liveLoading { reloadLive() }
+            }
         }
         .confirmationDialog("Replace saved preset?", isPresented: $showUpdate, titleVisibility: .visible) {
             Button("Save as new preset") {
@@ -162,9 +250,6 @@ struct PolishedVaultView: View {
         } message: {
             Text("Your original snapshot is protected. Replacing it requires confirmation.")
         }
-        .alert("ProtonVault", isPresented: $showAlert) {
-            Button("OK", role: .cancel) {}
-        } message: { Text(alertMessage) }
         .confirmationDialog("Apply this preset?", isPresented: $showApply, titleVisibility: .visible) {
             Button("Apply compatibility tool") {
                 guard let p = applying else { return }
@@ -173,7 +258,7 @@ struct PolishedVaultView: View {
                           selectedGame?.id == p.appid else { throw VaultFailure(message: "Selection changed. Review the preset again.") }
                     try Vault.apply(p, user: account, expected: baseline)
                     reloadLive()
-                    notify("Compatibility tool applied. Launch options were not changed. Reopen Steam, copy the saved launch options and paste them in Properties → General → Launch Options. Check NotProton for a required prefix rebuild.")
+                    notify("Launch options unchanged. Reopen Steam, paste saved options manually and check whether NotProton requires a prefix rebuild.", title: "Compatibility tool applied", kind: .warning)
                 }
             }
         } message: {
@@ -186,6 +271,7 @@ struct PolishedVaultView: View {
                     let updated = presets.filter { $0.id != p.id }
                     try Vault.save(updated)
                     presets = updated
+                    notify("The saved preset was removed. Steam settings are unchanged.", title: "Preset deleted", kind: .success)
                 }
             }
         } message: {
@@ -193,11 +279,38 @@ struct PolishedVaultView: View {
         }
     }
 
-    private func sidebarRow(_ title: String, _ symbol: String) -> some View {
-        HStack(spacing: 9) {
-            Image(systemName: symbol).frame(width: 22).foregroundStyle(VaultStyle.blue)
-            Text(title)
-        }.padding(.vertical, 5)
+    private func toggleSidebar() {
+        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.24)) {
+            if !sidebarCollapsed { filter = "" }
+            sidebarCollapsed.toggle()
+        }
+    }
+    private func navRow(_ title: String, symbol: String, id: String, game: Game? = nil, soon: Bool = false) -> some View {
+        let active = selection == id
+        return Button {
+            if sidebarCollapsed { toggleSidebar() }
+            selection = id
+        } label: {
+            HStack(spacing: 10) {
+                Group {
+                    if let game { GameArt(game: game, size: 32) }
+                    else { Image(systemName: symbol).font(.system(size: 19, weight: .medium)) }
+                }.frame(width: 38, height: 38)
+                    .background(active ? Color.white.opacity(0.16) : Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 13))
+                if !sidebarCollapsed {
+                    Text(title).font(.callout.weight(active ? .semibold : .regular)).lineLimit(1)
+                    Spacer(minLength: 0)
+                    if soon { Text("Soon").font(.caption2.weight(.semibold)).foregroundStyle(active ? Color.white : VaultStyle.blue) }
+                }
+            }
+            .foregroundStyle(active ? Color.white : Color.primary)
+            .padding(.horizontal, 6).frame(maxWidth: .infinity, alignment: sidebarCollapsed ? .center : .leading).frame(height: 48)
+            .background(active ? VaultStyle.blue.opacity(0.88) : Color.clear, in: RoundedRectangle(cornerRadius: 13))
+            .overlay(RoundedRectangle(cornerRadius: 13).strokeBorder(active ? VaultStyle.blue.opacity(0.85) : .clear))
+            .shadow(color: active ? VaultStyle.blue.opacity(0.16) : .clear, radius: 3)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.10), value: active)
+            .contentShape(Rectangle())
+        }.buttonStyle(.plain).help(title).accessibilityLabel(title)
     }
 
     private func pageTitle(_ text: String, description: String) -> some View {
@@ -218,107 +331,224 @@ struct PolishedVaultView: View {
     private var homePage: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
-                HStack(spacing: 16) {
-                    ProtonVaultBrandIcon(size: 60)
-                    pageTitle("Welcome to ProtonVault",
-                              description: "Save and manage your Steam and NotProton configurations.")
+                if !searchTipDismissed {
+                    searchTip.transition(.opacity.combined(with: .move(edge: .top)))
                 }
-                HStack(spacing: 12) {
-                    metric("Installed Games", value: "\(games.filter { $0.id != "228980" }.count)", symbol: "gamecontroller")
-                    metric("Saved Presets", value: "\(presets.count)", symbol: "square.stack.3d.up")
+                dashboardHeader
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(minimum: 0), spacing: 12), count: 3), spacing: 12) {
+                    metric("Installed games", value: String(games.filter { $0.id != "228980" }.count), symbol: "gamecontroller")
+                    metric("Saved presets", value: String(presets.count), symbol: "square.stack.3d.up")
+                    metric("Games with presets", value: String(Set(presets.map(\.appid)).count), symbol: "checkmark.circle")
                 }
+                dashboardLibrary
+                Text("Settings").font(.title2.weight(.semibold))
                 panel {
-                    HStack(spacing: 16) {
-                        Image(systemName: "puzzlepiece.extension.fill")
-                            .font(.system(size: 25)).foregroundStyle(VaultStyle.blue)
-                            .frame(width: 43, height: 43)
-                            .background(VaultStyle.blue.opacity(0.10), in: RoundedRectangle(cornerRadius: 10))
-                        VStack(alignment: .leading, spacing: 5) {
-                            Text("NotProton Plugin").font(.headline)
-                            Text(installed ? "Installed · restart Steam after updating" : "Install the ProtonVault compatibility marker")
-                                .font(.callout).foregroundStyle(.secondary)
-                        }
-                        Spacer(minLength: 8)
-                        Button(installed ? "Reinstall" : "Install Plugin") { installPlugin() }
-                            .buttonStyle(.borderedProminent)
-                    }
+                    VStack(alignment: .leading, spacing: 0) {
+                        HStack(spacing: 12) {
+                            Image(systemName: "puzzlepiece.extension").frame(width: 24).foregroundStyle(.secondary)
+                            Text("NotProton").font(.callout.weight(.medium))
+                            Spacer()
+                            Text(installed ? "Installed" : "Not installed").font(.callout).foregroundStyle(.secondary)
+                            Button(installed ? "Reinstall" : "Install") { installPlugin() }
+                                .buttonStyle(.bordered)
+                        }.padding(.vertical, 12)
+                        Divider()
+                        HStack(spacing: 12) {
+                            Image(systemName: "person.crop.circle").frame(width: 24).foregroundStyle(.secondary)
+                            Text("Steam account").font(.callout.weight(.medium))
+                            Spacer()
+                            Picker("Steam account", selection: $account) {
+                                Text("Choose account").tag("")
+                                ForEach(accounts, id: \.self) { Text(Vault.accountLabel($0)).tag($0) }
+                            }.labelsHidden().frame(maxWidth: 250)
+                        }.padding(.vertical, 12)
+                        Divider()
+                        HStack(spacing: 12) {
+                            Image(systemName: "paintbrush").frame(width: 24).foregroundStyle(.secondary)
+                            Text("Appearance").font(.callout.weight(.medium))
+                            Spacer()
+                            Picker("Appearance", selection: $appearance) {
+                                Text("System").tag("system")
+                                Text("Light").tag("light")
+                                Text("Dark").tag("dark")
+                            }.labelsHidden().pickerStyle(.segmented).frame(width: 220)
+                        }.padding(.vertical, 12)
+                    }.padding(.vertical, -8)
                 }
-                panel {
-                    VStack(alignment: .leading, spacing: 12) {
-                        Label("Steam Account", systemImage: "person.crop.circle").font(.headline)
-                        Picker("Account", selection: $account) {
-                            Text("Choose an account").tag("")
-                            ForEach(accounts, id: \.self) { Text(Vault.accountLabel($0)).tag($0) }
-                        }.frame(maxWidth: 450, alignment: .leading)
-                        Text("Only local Steam accounts are shown. Your presets stay on this Mac.")
-                            .font(.caption).foregroundStyle(.secondary)
-                    }
-                }
-                panel {
-                    VStack(alignment: .leading, spacing: 12) {
-                        Label("Appearance", systemImage: "paintbrush").font(.headline)
-                        Picker("Theme", selection: $appearance) {
-                            Text("System").tag("system")
-                            Text("Light").tag("light")
-                            Text("Dark").tag("dark")
-                        }.pickerStyle(.segmented).frame(maxWidth: 350)
-                        Text("Match the light concept or follow your macOS appearance.").font(.caption).foregroundStyle(.secondary)
-                    }
-                }
-                panel {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("Getting started").font(.headline)
-                        Label("Choose a game in the sidebar.", systemImage: "1.circle")
-                        Label("Capture its current launch options and compatibility tool.", systemImage: "2.circle")
-                        Label("Copy launch options manually; quit Steam before applying a tool.", systemImage: "3.circle")
-                    }.font(.callout)
-                }
-            }.frame(maxWidth: 850, alignment: .leading).padding(26)
+            }.padding(26).frame(maxWidth: 1100, alignment: .leading).frame(maxWidth: .infinity, alignment: .center).floatingScrollbar()
         }
     }
 
-    private func metric(_ label: String, value: String, symbol: String) -> some View {
-        panel {
-            HStack(spacing: 13) {
-                Image(systemName: symbol).font(.system(size: 23)).foregroundStyle(VaultStyle.blue)
-                    .frame(width: 40)
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(value).font(.title2.bold())
-                    Text(label).font(.callout).foregroundStyle(.secondary)
-                }
+    private var recentGames: [Game] {
+        recentGameStorage.split(separator: ",").compactMap { id in library.first { $0.id == String(id) } }
+    }
+    private func rememberGame(_ id: String) {
+        var ids = recentGameStorage.split(separator: ",").map(String.init).filter { $0 != id }
+        ids.insert(id, at: 0)
+        recentGameStorage = ids.prefix(8).joined(separator: ",")
+    }
+    private var searchTip: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "magnifyingglass").font(.title2).foregroundStyle(VaultStyle.blue)
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Quick Search").font(.callout.bold())
+                Text("Search games, presets and actions with ⌘K or the sidebar search button.")
+                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 0)
+            Button { withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.22)) { searchTipDismissed = true } } label: {
+                Image(systemName: "xmark").font(.system(size: 13, weight: .semibold)).frame(width: 30, height: 30)
+            }.buttonStyle(.plain).help("Dismiss this tip permanently").accessibilityLabel("Dismiss search tip")
+        }.padding(13).background(VaultStyle.blue.opacity(0.07), in: RoundedRectangle(cornerRadius: 13))
+            .overlay(RoundedRectangle(cornerRadius: 13).strokeBorder(VaultStyle.blue.opacity(0.35)))
+    }
+    private var dashboardHeader: some View {
+        Text("Library").font(.system(size: 28, weight: .semibold))
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
+    private var dashboardLibrary: some View {
+        let recent = recentGames
+        let displayed = recent.isEmpty ? Array(library.prefix(6)) : Array(recent.prefix(6))
+        return VStack(alignment: .leading, spacing: 13) {
+            HStack {
+                Text(recent.isEmpty ? "Games" : "Recently opened").font(.title2.weight(.semibold))
                 Spacer()
+                Button { showPalette = true } label: { Label("Browse", systemImage: "arrow.right") }.buttonStyle(VaultActionStyle())
+            }
+            if displayed.isEmpty {
+                panel { Label("No games detected. Refresh your Steam library.", systemImage: "gamecontroller").foregroundStyle(.secondary) }
+            } else {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 245), spacing: 16)], spacing: 12) {
+                    ForEach(displayed) { game in
+                        DashboardGameCard(game: game, count: presets.filter { $0.appid == game.id }.count) { selection = game.id }
+                            .contextMenu { gameQuickActions(game) }
+                    }
+                }
             }
         }
+    }
+    private func launchGame(_ game: Game) {
+        if selectedGame?.id == game.id, let status = prefixStatus, status.inProgress || status.needsRebuild || status.rebuild == "failed" {
+            notify("Review the NotProton prefix status before launching this game.", title: "Prefix requires attention", kind: .warning)
+            return
+        }
+        guard games.contains(where: { $0.id == game.id }), SteamStore.valid(game.id),
+              let url = URL(string: "steam://run/" + game.id) else { return }
+        if !NSWorkspace.shared.open(url) { notify("Steam could not launch this game.") }
+    }
+    private func openSteam(_ game: Game) {
+        if let url = URL(string: "steam://nav/games/details/" + game.id), !NSWorkspace.shared.open(url) {
+            notify("Steam could not open this game page.")
+        }
+    }
+    private func copyOptions(_ preset: Preset) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(preset.launch_options, forType: .string)
+        notify("Paste them manually into Steam → Properties → General.", title: "Launch options copied", kind: .info)
+    }
+    private func captureQuick(_ game: Game) {
+        guard !account.isEmpty else { notify("Select a Steam account in Overview first.", title: "Steam account required", kind: .warning); return }
+        if selection == game.id, let live, live.appid == game.id, liveError == nil {
+            var copy = live; copy.id = UUID(); editing = copy
+        } else {
+            pendingCaptureGame = game.id
+            if selection == game.id { reloadLive() } else { selection = game.id }
+        }
+    }
+    @ViewBuilder private func gameQuickActions(_ game: Game) -> some View {
+        Button { selection = game.id; tab = "Presets" } label: { Label("View presets", systemImage: "square.stack.3d.up") }
+        Button { launchGame(game) } label: { Label("Launch Game", systemImage: "play.fill") }.disabled(!games.contains { $0.id == game.id })
+        Button { openSteam(game) } label: { Label("Open in Steam", systemImage: "arrow.up.right.square") }
+        Divider()
+        Button { captureQuick(game) } label: { Label("Capture current configuration", systemImage: "camera") }.disabled(account.isEmpty)
+        Button { importPreset(for: game) } label: { Label("Import preset…", systemImage: "square.and.arrow.down") }
+        let saved = presets.filter { $0.appid == game.id }
+        if !saved.isEmpty {
+            Menu("Copy launch options") {
+                ForEach(saved) { p in Button(p.name) { copyOptions(p) } }
+            }
+            Menu("Edit preset") {
+                ForEach(saved) { p in Button(p.name) { editing = p } }
+            }
+        }
+    }
+    private var workspaceCommands: [WorkspaceCommand] {
+        var items: [WorkspaceCommand] = [
+            .init(id: "home", title: "Overview", subtitle: "Workspace", icon: "house", keywords: "dashboard settings appearance account", perform: { selection = "home" }),
+            .init(id: "refresh", title: "Refresh library", subtitle: "Steam games and accounts", icon: "arrow.clockwise", keywords: "reload sync", perform: refresh),
+            .init(id: "integration", title: "NotProton integration", subtitle: "Workspace", icon: "puzzlepiece.extension", keywords: "plugin install", perform: { selection = "plugin" })
+        ]
+        items.append(.init(id: "preview-notifications", title: "Preview notifications", subtitle: "Show sample notifications without changing anything", icon: "bell.badge", keywords: "test demo toast", perform: {
+            notify("This is a sample confirmation.", title: "Preset saved · Preview", kind: .success)
+            notify("This is a sample information message.", title: "Launch options copied · Preview", kind: .info)
+            notify("This is a sample persistent warning.", title: "Prefix warning · Preview", kind: .warning)
+        }))
+        if let game = selectedGame {
+            items.append(.init(id: "capture-current", title: "Capture current configuration", subtitle: game.name, icon: "camera", keywords: "save preset", perform: { captureQuick(game) }))
+            items.append(.init(id: "import-current", title: "Import preset", subtitle: game.name, icon: "square.and.arrow.down", keywords: "json", perform: { importPreset(for: game) }))
+        }
+        let ordered = recentGames + library.filter { game in !recentGames.contains(game) }
+        for game in ordered {
+            items.append(.init(id: "game-" + game.id, title: game.name, subtitle: "Open game · " + String(presets.filter { $0.appid == game.id }.count) + " presets", icon: "gamecontroller", keywords: "library", perform: { selection = game.id }))
+            if games.contains(where: { $0.id == game.id }) {
+                items.append(.init(id: "launch-" + game.id, title: "Launch Game", subtitle: game.name, icon: "play.fill", keywords: "play start", perform: { launchGame(game) }))
+            }
+            items.append(.init(id: "steam-" + game.id, title: "Open in Steam", subtitle: game.name, icon: "arrow.up.right.square", keywords: "steam", perform: { openSteam(game) }))
+        }
+        for p in presets {
+            items.append(.init(id: "edit-" + p.id.uuidString, title: "Edit " + p.name, subtitle: p.game_name, icon: "slider.horizontal.3", keywords: "preset configuration", perform: { editing = p }))
+            items.append(.init(id: "copy-" + p.id.uuidString, title: "Copy " + p.name, subtitle: p.game_name, icon: "doc.on.doc", keywords: "launch options preset", perform: { copyOptions(p) }))
+        }
+        return items
+    }
+
+    private func metric(_ label: String, value: String, symbol: String) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 10) {
+                Image(systemName: symbol).font(.system(size: 20, weight: .medium))
+                    .foregroundStyle(VaultStyle.blue).frame(width: 36, height: 36)
+                    .background(VaultStyle.blue.opacity(0.10), in: RoundedRectangle(cornerRadius: 9))
+                Text(value).font(.system(size: 26, weight: .bold, design: .rounded))
+                    .lineLimit(1).minimumScaleFactor(0.65)
+                Spacer(minLength: 0)
+            }
+            Text(label).font(.callout.weight(.medium)).foregroundStyle(.secondary)
+                .lineLimit(2).frame(height: 32, alignment: .topLeading)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }.padding(15)
+            .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+            .background(VaultStyle.surface, in: RoundedRectangle(cornerRadius: 12))
+            .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(VaultStyle.stroke))
     }
 
     private var pluginPage: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 21) {
-                pageTitle("NotProton Plugin", description: "One-click integration setup. No Terminal required.")
+                Text("NotProton").font(.system(size: 28, weight: .semibold))
                 panel {
                     HStack(spacing: 16) {
                         Image(systemName: "puzzlepiece.extension").font(.system(size: 29))
                             .foregroundStyle(VaultStyle.blue).frame(width: 46)
                         VStack(alignment: .leading, spacing: 5) {
-                            Text(installed ? "Plugin installed" : "Ready to install").font(.headline)
-                            Text(installed ? "The ProtonVault marker is present in NotProton's plugin directory."
-                                           : "Installs a small bundled configuration file for NotProton.")
+                            Text(installed ? "Installed" : "Not installed").font(.headline)
+                            Text(installed ? "Restart Steam after reinstalling."
+                                           : "Adds a marker to NotProton compatibility settings.")
                                 .foregroundStyle(.secondary)
                         }
                         Spacer(minLength: 8)
                         Button(installed ? "Reinstall Plugin" : "Install Plugin") { installPlugin() }
-                            .buttonStyle(.borderedProminent)
+                            .buttonStyle(VaultActionStyle(primary: true))
                     }
                 }
                 panel {
                     VStack(alignment: .leading, spacing: 10) {
-                        Label("What the integration does", systemImage: "info.circle").font(.headline)
-                        Text("Adds a ProtonVault marker in the NotProton Compatibility settings. All preset switching happens inside this native application, not through the marker.")
+                        Text("Integration details").font(.headline)
+                        Text("The plugin adds a marker to NotProton. Presets are managed in ProtonVault.")
                         Text("After installation, restart Steam to load the updated plugin configuration.")
                             .foregroundStyle(.secondary)
                     }
                 }
-            }.frame(maxWidth: 850, alignment: .leading).padding(26)
+            }.frame(maxWidth: 850, alignment: .leading).padding(26).floatingScrollbar()
         }
     }
 
@@ -333,50 +563,25 @@ struct PolishedVaultView: View {
                         .padding(.horizontal, 10).padding(.vertical, 5)
                         .background(VaultStyle.blue.opacity(0.12), in: Capsule())
                 }
-                Text("Discover, compare and share configurations with other Mac gamers.")
+                Text("Community sharing is not available yet. Nothing is uploaded automatically.")
                     .foregroundStyle(.secondary)
-                panel {
-                    VStack(alignment: .leading, spacing: 13) {
-                        Text("Planned sharing details").font(.headline)
-                        Label("Game and configuration · required", systemImage: "gamecontroller")
-                        Divider()
-                        Label("macOS version · optional", systemImage: "desktopcomputer")
-                        Label("Apple silicon chip and memory · optional", systemImage: "cpu")
-                        Label("Reported FPS and test conditions · optional", systemImage: "chart.xyaxis.line")
-                        Label("CrossOver and NotProton versions · optional", systemImage: "gearshape.2")
-                    }.font(.callout)
-                }
-                Label("Nothing is uploaded or collected automatically. Community sharing is not available in this preview.",
-                      systemImage: "lock.shield").font(.callout).foregroundStyle(.secondary)
-            }.frame(maxWidth: 850, alignment: .leading).padding(26)
+            }.frame(maxWidth: 850, alignment: .leading).padding(26).floatingScrollbar()
         }
     }
 
     private func gamePage(_ game: Game) -> some View {
         let saved = presets.filter { $0.appid == game.id }
         return ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
+            VStack(alignment: .leading, spacing: 0) {
                 gameHero(game)
-                HStack(spacing: 24) {
-                    ForEach(["Presets", "Configuration", "Game Info", "Notes"], id: \.self) { item in
-                        Button { tab = item } label: {
-                            VStack(spacing: 10) {
-                                Text(item).font(.callout.weight(tab == item ? .semibold : .regular))
-                                    .foregroundStyle(tab == item ? VaultStyle.blue : Color.secondary)
-                                Rectangle().fill(tab == item ? VaultStyle.blue : Color.clear).frame(height: 2)
-                            }.fixedSize(horizontal: true, vertical: false)
-                        }.buttonStyle(.plain)
-                    }
-                    Spacer()
-                }.overlay(alignment: .bottom) {
-                    Rectangle().fill(VaultStyle.stroke).frame(height: 1)
-                }
+                VStack(alignment: .leading, spacing: 20) {
+                VaultTabBar(selection: $tab)
 
                 prefixNotice(game)
 
+                Group {
                 if tab == "Presets" {
-                    panel {
-                        VStack(alignment: .leading, spacing: 15) {
+                    VStack(alignment: .leading, spacing: 15) {
                             ViewThatFits(in: .horizontal) {
                                 HStack(spacing: 10) {
                                     presetHeading(saved.count)
@@ -392,21 +597,24 @@ struct PolishedVaultView: View {
                                 VStack(spacing: 10) {
                                     Image(systemName: "archivebox").font(.system(size: 30)).foregroundStyle(.secondary)
                                     Text("No saved presets").font(.headline)
-                                    Text("Capture the current game configuration to get started.")
+                                    Text("Capture current Steam settings or import a preset.")
                                         .font(.callout).foregroundStyle(.secondary)
                                 }.frame(maxWidth: .infinity).padding(.vertical, 35)
                             } else {
                                 ForEach(saved) { p in presetCard(p) }
                             }
-                        }
                     }
                 } else if tab == "Configuration" {
                     panel {
                         VStack(alignment: .leading, spacing: 13) {
                             Text("Current Configuration").font(.title2.bold())
+
                             if let live = live, live.appid == game.id {
                                 Text("Compatibility tool").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-                                Text(live.compat_tool.isEmpty ? "Default" : live.compat_tool).textSelection(.enabled)
+                                Text(PresetSummary.toolName(live.compat_tool)).font(.headline).textSelection(.enabled)
+                                if let liveError { Label(liveError, systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(.orange) }
+                                PresetSummaryView(preset: live)
+                                Divider()
                                 Text("Launch options").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                                 Text(live.launch_options.isEmpty ? "(empty)" : live.launch_options)
                                     .font(.system(.callout, design: .monospaced))
@@ -415,7 +623,7 @@ struct PolishedVaultView: View {
                                     .padding(12)
                                     .background(Color.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 8))
                                 Button { var copy = live; copy.id = UUID(); editing = copy } label: { Label("Save as Preset", systemImage: "plus") }
-                                    .buttonStyle(.borderedProminent)
+                                    .buttonStyle(VaultActionStyle(primary: true)).disabled(liveError != nil)
                             } else {
                                 Text(liveError ?? "Select a Steam account to read the current configuration.")
                                     .foregroundStyle(.secondary)
@@ -423,79 +631,104 @@ struct PolishedVaultView: View {
                         }
                     }
                 } else if tab == "Game Info" {
-                    panel {
-                        VStack(alignment: .leading, spacing: 13) {
-                            Text("Game Information").font(.title2.bold())
-                            LabeledContent("Name", value: game.name)
-                            LabeledContent("Steam AppID", value: game.id)
-                            LabeledContent("Saved presets", value: "\(saved.count)")
-                            LabeledContent("Installed", value: games.contains(game) ? "Detected" : "Not detected")
-                        }
-                    }
+                    gameInfoPage(game, saved: saved)
                 } else {
                     panel {
                         VStack(alignment: .leading, spacing: 13) {
-                            Text("Personal Notes").font(.title2.bold())
-                            Text("Notes stay on this Mac and are never included in shared presets.")
+                            Text("Notes").font(.title2.weight(.semibold))
+                            Text("Notes are local and excluded from exports.")
                                 .font(.callout).foregroundStyle(.secondary)
                             TextEditor(text: $noteDraft)
-                                .font(.body).frame(minHeight: 170)
+                                .font(.body).frame(minHeight: 220)
                                 .padding(6).background(VaultStyle.canvas, in: RoundedRectangle(cornerRadius: 8))
                                 .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(VaultStyle.stroke))
                             HStack {
+                                Text("\(noteDraft.count) / 10,000").font(.caption).foregroundStyle(.secondary)
                                 Spacer()
                                 Button("Save Notes") {
                                     UserDefaults.standard.set(noteDraft, forKey: "ProtonVault.notes.\(game.id)")
-                                    notify("Notes saved locally.")
+                                    notify("Your notes are saved locally.", title: "Notes saved", kind: .success)
                                 }
-                                .buttonStyle(.borderedProminent)
+                                .buttonStyle(VaultActionStyle(primary: true))
                                 .disabled(noteDraft.count > 10_000)
                             }
                         }
                     }
                 }
-                Label("Launch options are copy-only. Quit Steam before applying a compatibility tool.",
-                      systemImage: "info.circle")
-                    .font(.caption).foregroundStyle(.secondary)
+                }.id(tab)
+
+                }.padding(25).frame(maxWidth: 1100, alignment: .leading)
+                    .frame(maxWidth: .infinity, alignment: .center)
+            }.frame(maxWidth: .infinity, alignment: .leading).floatingScrollbar()
+        }
+    }
+
+    private func gameInfoPage(_ game: Game, saved: [Preset]) -> some View {
+        let installed = games.contains { $0.id == game.id }
+        return VStack(alignment: .leading, spacing: 16) {
+            StoreInfoView(snapshot: storeData[game.id], loading: storeLoading) { reloadStore(force: true) }
+            Text("Installation").font(.title2.weight(.semibold))
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(minimum: 0), spacing: 12), count: 3), spacing: 12) {
+                metric("Steam AppID", value: game.id, symbol: "number")
+                metric("Saved presets", value: String(saved.count), symbol: "square.stack.3d.up")
+                metric("Installation", value: installed ? "Detected" : "Not detected", symbol: "internaldrive")
             }
-            .frame(maxWidth: 1050, alignment: .leading)
-            .padding(25)
+            panel {
+                VStack(alignment: .leading, spacing: 14) {
+                    Label("Library details", systemImage: "gamecontroller").font(.headline)
+                    LabeledContent("Current runner", value: live.map { PresetSummary.toolName($0.compat_tool) } ?? "Unavailable")
+                    Divider()
+                    LabeledContent("Prefix status", value: prefixStatus.map { $0.inProgress ? "Rebuilding" : $0.needsRebuild ? "Rebuild required" : $0.rebuild == "failed" ? "Rebuild failed" : "No rebuild required" } ?? "Unavailable")
+                }.font(.callout)
+            }
+            panel {
+                VStack(alignment: .leading, spacing: 12) {
+                    Label("Game shortcuts", systemImage: "arrow.up.right.square").font(.headline)
+                    HStack {
+                        Button { if let url = URL(string: "steam://nav/games/details/" + game.id) { NSWorkspace.shared.open(url) } } label: { Label("Open in Steam", systemImage: "gamecontroller") }
+                            .buttonStyle(VaultActionStyle(primary: true))
+                        Button { if let url = URL(string: "https://store.steampowered.com/app/" + game.id) { NSWorkspace.shared.open(url) } } label: { Label("Store page", systemImage: "arrow.up.right") }
+                            .buttonStyle(VaultActionStyle())
+                    }
+                }
+            }
         }
     }
 
     private func gameHero(_ game: Game) -> some View {
-        let cache = Vault.steam.appendingPathComponent("appcache/librarycache")
-        let paths = ["\(game.id)/library_hero.jpg", "\(game.id)_library_hero.jpg", "\(game.id)/header.jpg"]
-        let artwork = paths.lazy.compactMap { NSImage(contentsOf: cache.appendingPathComponent($0)) }.first
         return ZStack(alignment: .bottomLeading) {
-            GeometryReader { proxy in
-                if let artwork {
-                    Image(nsImage: artwork).resizable().scaledToFill()
-                        .frame(width: proxy.size.width, height: proxy.size.height).clipped()
-                } else {
-                    Color(red: 0.08, green: 0.15, blue: 0.25)
-                }
+            AsyncSteamArt(appid: game.id, kind: .hero) {
+                Color(red: 0.08, green: 0.15, blue: 0.25)
             }
-            LinearGradient(colors: [.black.opacity(0.06), .black.opacity(0.88)], startPoint: .top, endPoint: .bottom)
+            LinearGradient(stops: [.init(color: .black.opacity(0.08), location: 0), .init(color: .clear, location: 0.30), .init(color: .black.opacity(0.80), location: 0.82), .init(color: .black.opacity(0.95), location: 1)], startPoint: .top, endPoint: .bottom)
             HStack(alignment: .bottom, spacing: 14) {
+                GameArt(game: game, size: 62)
                 VStack(alignment: .leading, spacing: 7) {
-                    Text(game.name).font(.system(size: 28, weight: .bold)).lineLimit(2)
-                    Text("Steam · AppID \(game.id)").font(.callout).foregroundStyle(.white.opacity(0.8))
+                    Text(game.name).font(.system(size: 32, weight: .bold)).lineLimit(2)
+                    if let review = storeData[game.id]?.overall {
+                        Label("\(review.percent)% positive · \(review.label)", systemImage: "hand.thumbsup.fill")
+                            .font(.caption.weight(.semibold)).foregroundStyle(.white)
+                    }
                 }
                 Spacer(minLength: 8)
-                Button {
-                    if let url = URL(string: "steam://nav/games/details/\(game.id)") {
-                        if !NSWorkspace.shared.open(url) { notify("Steam could not open this game page.") }
-                    }
-                } label: { Label("Open in Steam", systemImage: "arrow.up.right.square") }
-                    .buttonStyle(.bordered).tint(.white)
+                VStack(alignment: .trailing, spacing: 8) {
+                    Button { launchGame(game) } label: { Label("Launch Game", systemImage: "play.fill") }
+                        .buttonStyle(VaultActionStyle(primary: true, accent: Color(red: 0.13, green: 0.55, blue: 0.30)))
+                        .disabled(!games.contains { $0.id == game.id })
+                        .help("Launch with current Steam settings")
+                    Button { openSteam(game) } label: { Label("Open in Steam", systemImage: "arrow.up.right.square") }
+                        .buttonStyle(VaultActionStyle(foreground: .white, neutralFill: .white.opacity(0.13)))
+                }
             }.padding(22).foregroundStyle(.white)
-        }.frame(height: 205).clipShape(RoundedRectangle(cornerRadius: 14))
+        }.frame(height: 270).clipped()
+            .overlay(alignment: .top) {
+                WindowDragArea().frame(height: 32)
+            }
     }
 
     private func presetHeading(_ count: Int) -> some View {
         HStack(spacing: 9) {
-            Text("Saved Presets").font(.title2.bold())
+            Text("Presets").font(.title2.weight(.semibold))
             Text("\(count)")
                 .font(.caption.weight(.medium))
                 .foregroundStyle(.secondary)
@@ -505,37 +738,97 @@ struct PolishedVaultView: View {
     }
 
     private func presetButtons(_ game: Game) -> some View {
-        HStack(spacing: 9) {
+        HStack(spacing: 12) {
             Button { importPreset(for: game) } label: {
                 Label("Import", systemImage: "square.and.arrow.down")
-            }
-            Button { if let live, live.appid == game.id, !liveLoading { editing = live } } label: {
+            }.buttonStyle(VaultActionStyle())
+            Button { if let live, live.appid == game.id, liveError == nil { var copy = live; copy.id = UUID(); editing = copy } } label: {
                 Label("Capture Current", systemImage: "plus")
-            }.buttonStyle(.borderedProminent).disabled(live == nil || liveLoading || live?.appid != game.id)
+            }.buttonStyle(VaultActionStyle(primary: true)).disabled(live == nil || liveError != nil || live?.appid != game.id)
         }
     }
 
     private func presetCard(_ preset: Preset) -> some View {
-        let matches = live.map {
+        let matches = liveError == nil && (live.map {
             $0.appid == preset.appid && $0.launch_options == preset.launch_options
             && $0.compat_tool == preset.compat_tool
-        } ?? false
-        return ViewThatFits(in: .horizontal) {
-            HStack(alignment: .center, spacing: 13) {
-                presetGlyph(matches)
-                presetContent(preset, matches: matches)
-                Spacer(minLength: 4)
+        } ?? false)
+        let expanded = expandedPresets.contains(preset.id)
+        let summary = PresetSummary(preset)
+        return VStack(alignment: .leading, spacing: 16) {
+            Button {
+                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) {
+                    if expanded { expandedPresets.remove(preset.id) }
+                    else { expandedPresets.insert(preset.id) }
+                }
+            } label: {
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack(alignment: .center, spacing: 12) {
+                        presetGlyph(matches)
+                        VStack(alignment: .leading, spacing: 5) {
+                            Text(preset.name).font(.title3.bold())
+                            Text(PresetSummary.toolName(preset.compat_tool))
+                                .font(.callout).foregroundStyle(.secondary)
+                            if matches {
+                                Label("Matches current Steam settings", systemImage: "checkmark.circle")
+                                    .font(.caption).foregroundStyle(VaultStyle.blue)
+                            }
+                        }
+                        Spacer(minLength: 8)
+                        Image(systemName: expanded ? "chevron.up" : "chevron.down")
+                            .font(.callout.weight(.semibold))
+                            .foregroundStyle(VaultStyle.blue)
+                    }
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 135), spacing: 10, alignment: .leading)], alignment: .leading, spacing: 8) {
+                        ForEach([summary.cpu[0], summary.graphics[0], summary.graphics[2], summary.graphics[3], summary.graphics[1], summary.graphics[4]]) { item in
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(item.label).font(.caption).foregroundStyle(.secondary)
+                                Text(item.value).font(.callout.weight(.semibold))
+                                    .foregroundStyle(item.color)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(12)
+                            .background(Color.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 7))
+                            .overlay(alignment: .leading) {
+                                if ["Enabled", "Disabled", "Unknown"].contains(item.value) {
+                                    RoundedRectangle(cornerRadius: 2).fill(item.color).frame(width: 3).padding(.vertical, 5)
+                                }
+                            }
+                        }
+                    }
+                    Text(expanded ? "Hide full configuration" : "Show full configuration")
+                        .font(.caption.weight(.medium)).foregroundStyle(VaultStyle.blue)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(expanded ? "Collapse " + preset.name : "Expand " + preset.name)
+            if expanded {
+                Divider()
+                if !preset.compat_tool.isEmpty {
+                    LabeledContent("Tool identifier", value: preset.compat_tool)
+                        .font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+                }
+                PresetSummaryView(preset: preset)
+                Divider()
+                Text("Raw launch options").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                Text(preset.launch_options.isEmpty ? "No launch options" : preset.launch_options)
+                    .font(.system(.caption, design: .monospaced))
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(10)
+                    .background(Color.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 7))
+            }
+            HStack {
+                Button {
+                    copyOptions(preset)
+                } label: { Label("Copy Launch Options", systemImage: "doc.on.doc") }.buttonStyle(VaultActionStyle())
+                Spacer()
                 presetActions(preset, matches: matches)
             }
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(alignment: .top, spacing: 12) {
-                    presetGlyph(matches)
-                    presetContent(preset, matches: matches)
-                }
-                HStack { Spacer(); presetActions(preset, matches: matches) }
-            }
         }
-        .padding(14)
+        .padding(18)
         .background(matches ? VaultStyle.blue.opacity(0.065) : VaultStyle.canvas,
                     in: RoundedRectangle(cornerRadius: 11))
         .overlay(RoundedRectangle(cornerRadius: 11)
@@ -550,50 +843,19 @@ struct PolishedVaultView: View {
             .background(VaultStyle.blue.opacity(0.10), in: RoundedRectangle(cornerRadius: 11))
     }
 
-    private func presetContent(_ preset: Preset, matches: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 9) {
-                Text(preset.name).font(.headline).lineLimit(2)
-                if matches {
-                    Text("Matches Current").font(.caption.weight(.medium))
-                        .foregroundStyle(VaultStyle.blue)
-                        .padding(.horizontal, 7).padding(.vertical, 3)
-                        .background(VaultStyle.blue.opacity(0.10), in: Capsule())
-                }
-            }
-            Text(preset.compat_tool.isEmpty ? "Default compatibility tool" : preset.compat_tool)
-                .font(.callout).foregroundStyle(.secondary).lineLimit(1)
-            HStack(spacing: 9) {
-                Text(preset.launch_options.isEmpty ? "No launch options" : preset.launch_options)
-                    .font(.system(.caption, design: .monospaced)).lineLimit(2)
-                    .textSelection(.enabled)
-                Spacer(minLength: 0)
-                Button {
-                    NSPasteboard.general.clearContents()
-                    NSPasteboard.general.setString(preset.launch_options, forType: .string)
-                } label: { Image(systemName: "doc.on.doc") }
-                    .buttonStyle(.plain)
-                    .help("Copy launch options")
-                    .accessibilityLabel("Copy launch options")
-            }
-            .padding(.horizontal, 10).padding(.vertical, 8)
-            .background(Color.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 7))
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
     private func presetActions(_ preset: Preset, matches: Bool) -> some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 10) {
             Button { applyBaseline = live; applyAccount = account; applying = preset; showApply = true } label: {
                 Label("Apply Tool", systemImage: "play")
             }
-            .disabled(account.isEmpty || live == nil || liveLoading || Vault.steamRunning || preset.compat_tool.isEmpty || live?.compat_tool == preset.compat_tool)
-            .help(account.isEmpty ? "Select a Steam account first" : "Restore these settings after closing Steam")
+            .buttonStyle(VaultActionStyle(primary: true))
+            .disabled(account.isEmpty || live == nil || liveError != nil || Vault.steamRunning || preset.compat_tool.isEmpty || live?.compat_tool == preset.compat_tool)
+            .help(account.isEmpty ? "Select a Steam account first" : "Quit Steam before applying the compatibility tool. Launch options must be copied manually.")
             Menu {
                 Button("Copy Launch Options") {
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString(preset.launch_options, forType: .string)
-                    notify("Paste the copied string into Steam → game Properties → General → Launch Options. Review it before launching.")
+                    notify("Paste into Steam → Properties → General → Launch Options.", title: "Launch options copied", kind: .info)
                 }
                 Button("Edit") { editing = preset }
                 Button("Export…") { exportPreset(preset) }
@@ -603,7 +865,7 @@ struct PolishedVaultView: View {
                     showDelete = true
                 }
             } label: {
-                Image(systemName: "ellipsis").frame(width: 21, height: 24)
+                Image(systemName: "ellipsis").frame(width: 38, height: 40).background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 9))
             }
             .menuStyle(.borderlessButton).fixedSize()
             .accessibilityLabel("More options for \(preset.name)")
@@ -639,9 +901,25 @@ struct PolishedVaultView: View {
         }
     }
 
+    private func reloadStore(force: Bool = false) {
+        storeTask?.cancel()
+        storeLoading = false
+        guard let game = selectedGame else { return }
+        if storeData[game.id] == nil { storeData[game.id] = SteamStore.cached(game.id) }
+        if !force, let cached = storeData[game.id], cached.overall != nil, cached.details != nil, Date().timeIntervalSince(cached.fetched) < 21_600 { return }
+        storeLoading = true
+        storeTask = Task { @MainActor in
+            let result = await SteamStore.fetch(game.id, force: force)
+            guard !Task.isCancelled, selectedGame?.id == game.id else { return }
+            if let result { storeData[game.id] = result }
+            storeLoading = false
+        }
+    }
+
     private func reloadLive() {
         liveTask?.cancel()
-        let key = account + ":" + (selectedGame?.id ?? "") + ":" + String(Vault.steamRunning)
+        let steamWasRunning = Vault.steamRunning
+        let key = account + ":" + (selectedGame?.id ?? "") + ":" + String(steamWasRunning)
         if key != prefixKey {
             prefixTask?.cancel()
             prefixKey = key
@@ -650,18 +928,41 @@ struct PolishedVaultView: View {
             prefixStatus = nil
             prefixStatusUnavailable = false
         }
-        live = nil
-        liveError = nil
+        // Preserve the last verified snapshot during routine polling.
+        // Clear it immediately when the account, game or Steam mode changes.
+        if key != liveKey {
+            liveKey = key
+            live = nil
+            liveError = nil
+        }
         liveLoading = false
         guard let game = selectedGame, !account.isEmpty else { return }
         let selectedAccount = account
         liveLoading = true
         liveTask = Task { @MainActor in
             do {
-                let snapshot = try await (Vault.steamRunning ? LiveSteam.capture(game, user: selectedAccount) : Vault.capture(game, user: selectedAccount))
-                guard !Task.isCancelled, account == selectedAccount, selectedGame?.id == game.id else { return }
-                live = snapshot
+                let snapshot: Preset
+                if steamWasRunning {
+                    snapshot = try await LiveSteam.capture(game, user: selectedAccount)
+                } else {
+                    snapshot = try await Task.detached(priority: .utility) { try Vault.capture(game, user: selectedAccount) }.value
+                }
+                guard !Task.isCancelled, liveKey == key, account == selectedAccount, selectedGame?.id == game.id else { return }
+                guard Vault.steamRunning == steamWasRunning else { reloadLive(); return }
+                if live?.appid != snapshot.appid || live?.game_name != snapshot.game_name ||
+                    live?.launch_options != snapshot.launch_options || live?.compat_tool != snapshot.compat_tool ||
+                    live?.executable_name != snapshot.executable_name || live?.default_snapshot != snapshot.default_snapshot {
+                    live = snapshot
+                }
+                if liveError != nil { liveError = nil }
                 liveLoading = false
+                if pendingCaptureGame == game.id {
+                    pendingCaptureGame = nil
+                    guard editing == nil else { return }
+                    var copy = snapshot
+                    copy.id = UUID()
+                    editing = copy
+                }
                 if Vault.steamRunning && !prefixBusy && Date() >= prefixNextCheck {
                     prefixBusy = true
                     prefixTask = Task { @MainActor in
@@ -670,12 +971,12 @@ struct PolishedVaultView: View {
                         }
                         do {
                             let status = try await LiveSteam.prefixStatus(game, user: selectedAccount)
-                            guard !Task.isCancelled, account == selectedAccount, selectedGame?.id == game.id else { return }
+                            guard !Task.isCancelled, liveKey == key, account == selectedAccount, selectedGame?.id == game.id, Vault.steamRunning == steamWasRunning else { return }
                             prefixStatus = status
                             prefixStatusUnavailable = false
                             prefixNextCheck = Date().addingTimeInterval(status.inProgress ? 3 : 15)
                         } catch {
-                            guard !Task.isCancelled, account == selectedAccount, selectedGame?.id == game.id else { return }
+                            guard !Task.isCancelled, liveKey == key, account == selectedAccount, selectedGame?.id == game.id else { return }
                             prefixStatus = nil
                             prefixStatusUnavailable = true
                             prefixNextCheck = Date().addingTimeInterval(30)
@@ -683,9 +984,11 @@ struct PolishedVaultView: View {
                     }
                 } else if !Vault.steamRunning { prefixStatusUnavailable = true }
             } catch {
-                guard !Task.isCancelled, account == selectedAccount, selectedGame?.id == game.id else { return }
-                liveError = "Unable to verify current settings: " + error.localizedDescription
+                guard !Task.isCancelled, liveKey == key, account == selectedAccount, selectedGame?.id == game.id else { return }
+                let message = "Unable to verify current settings: " + error.localizedDescription
+                if liveError != message { liveError = message }
                 liveLoading = false
+                if pendingCaptureGame == game.id { pendingCaptureGame = nil; notify(message) }
             }
         }
     }
@@ -704,18 +1007,35 @@ struct PolishedVaultView: View {
             try Vault.save(updated)
             presets = updated
             editing = nil
+            notify("Your configuration is saved locally.", title: "Preset saved", kind: .success)
         }
     }
     private func refresh() {
+        SteamArtwork.invalidate()
         games = Vault.games()
         accounts = Vault.users()
         if !account.isEmpty && !accounts.contains(account) { account = "" }
         installed = FileManager.default.fileExists(atPath: Vault.plugin.path)
         reloadLive()
     }
-    private func notify(_ message: String) {
-        alertMessage = message
-        showAlert = true
+    private func notify(_ message: String, title: String = "Action unsuccessful", kind: ToastKind = .error) {
+        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.25)) {
+            toastQueue.add(kind, title: title, message: message)
+        }
+        scheduleToastExpiry()
+    }
+    private func scheduleToastExpiry() {
+        toastExpiryTask?.cancel()
+        guard let deadline = toastQueue.items.compactMap({ item in
+            item.kind.duration.map { item.created.addingTimeInterval($0) }
+        }).min() else { return }
+        toastExpiryTask = Task { @MainActor in
+            let delay = max(0, deadline.timeIntervalSinceNow)
+            do { try await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000) + 1_000_000) } catch { return }
+            guard !Task.isCancelled else { return }
+            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.20)) { toastQueue.expire(at: Date()) }
+            scheduleToastExpiry()
+        }
     }
     private func attempt(_ action: () throws -> Void) {
         do { try action() } catch { notify(error.localizedDescription) }
@@ -724,7 +1044,7 @@ struct PolishedVaultView: View {
         attempt {
             try Vault.install()
             installed = true
-            notify("Plugin installed. Restart Steam to load the ProtonVault marker.")
+            notify("Restart Steam to load the ProtonVault marker.", title: "Plugin installed", kind: .warning)
         }
     }
     private func importPreset(for game: Game) {
@@ -736,11 +1056,7 @@ struct PolishedVaultView: View {
             let bytes = try Data(contentsOf: url)
             guard bytes.count <= 262_144 else { throw VaultFailure(message: "Preset file is too large.") }
             var value = try JSONDecoder().decode(Preset.self, from: bytes)
-            guard value.schema == "protonvault.preset.v1",
-                  value.appid == game.id,
-                  !value.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-                  !value.executable_name.contains("/"), !value.executable_name.contains("\\")
-            else { throw VaultFailure(message: "Invalid preset format or wrong game.") }
+            try Vault.validatePreset(value, appid: game.id)
             value.id = UUID()
             editing = value
         }
@@ -755,6 +1071,7 @@ struct PolishedVaultView: View {
             let encoder = JSONEncoder()
             encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
             try encoder.encode(preset).write(to: url, options: .atomic)
+            notify("Your JSON file is ready to share.", title: "Preset exported", kind: .success)
         }
     }
 }
