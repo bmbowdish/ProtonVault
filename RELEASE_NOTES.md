@@ -1,4 +1,6 @@
-The second alpha is mainly a UI update. I wanted ProtonVault to feel more like a native Mac app and make saved configurations easier to read without digging through launch options.
+ProtonVault 1.0.0 is the first regular release. It includes the redesigned interface from the previous alpha and a new drag-and-drop installer with a navy background, larger icons and a simpler layout.
+
+The app itself retains the features and safeguards tested in Alpha 2. This is a regular release, but compatibility testing is still limited to my own Mac.
 
 ### What's new
 
@@ -19,7 +21,7 @@ Download the ARM64 DMG below, open it and drag ProtonVault into Applications. Yo
 
 ### Testing and limitations
 
-57 Swift tests and 10 Python tests passed on my Mac mini M4. One opt-in test that changes real Steam configuration was skipped for this release. Live configuration reads, prefix-status checks and Steam store lookups were tested. Other Mac models and macOS versions still need testing.
+57 Swift tests and 10 Python tests passed for Alpha 2 on my Mac mini M4. The 1.0.0 installer was rebuilt, mounted and checked separately. One opt-in test that changes real Steam configuration was skipped for this release. Live configuration reads, prefix-status checks and Steam store lookups were tested. Other Mac models and macOS versions still need testing.
 
 As before, quit Steam before applying a compatibility tool. Launch options are copy-only and must be pasted manually. ProtonVault does not rebuild prefixes automatically. Community sharing is not available yet.
 

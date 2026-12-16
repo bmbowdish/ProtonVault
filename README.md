@@ -10,10 +10,10 @@ A native macOS configuration manager for Steam and [NotProton](https://github.co
 
 [![macOS](https://img.shields.io/badge/macOS-13%2B-111827?style=flat-square&logo=apple&logoColor=white)](#getting-started)
 [![SwiftUI](https://img.shields.io/badge/SwiftUI-Native-0A84FF?style=flat-square&logo=swift&logoColor=white)](#features)
-[![Preview](https://img.shields.io/badge/Status-0.2.0%20Alpha%202-0A84FF?style=flat-square)](#roadmap)
+[![Release](https://img.shields.io/badge/Release-1.0.0-0A84FF?style=flat-square)](#roadmap)
 [![License](https://img.shields.io/badge/License-MIT-64748B?style=flat-square)](LICENSE)
 
-[Download Alpha](https://github.com/flixerdev/ProtonVault/releases/tag/v0.2.0-alpha.2) · [Getting started](#getting-started) · [Roadmap](#roadmap) · [Report an issue](https://github.com/flixerdev/ProtonVault/issues)
+[Download](https://github.com/flixerdev/ProtonVault/releases/tag/v1.0.0) · [Getting started](#getting-started) · [Roadmap](#roadmap) · [Report an issue](https://github.com/flixerdev/ProtonVault/issues)
 
 </div>
 
@@ -51,7 +51,7 @@ Press **⌘K** to find games, presets and actions without navigating through the
   <img src="docs/images/quick-search.jpg" width="100%" alt="ProtonVault Quick Search command palette">
 </p>
 
-Screenshots from Alpha 2.
+
 
 ## Features
 
@@ -88,9 +88,9 @@ These are illustrative configurations, not tested performance recommendations.
 ## Getting started
 
 > [!NOTE]
-> ProtonVault is currently an early alpha for Apple Silicon Macs. Downloaded builds are ad-hoc signed, not notarized, and may trigger Gatekeeper warnings.
+> ProtonVault is built for Apple Silicon Macs. Downloaded builds are ad-hoc signed, not notarized, and may trigger Gatekeeper warnings.
 
-1. Download the ARM64 DMG from [Releases](https://github.com/flixerdev/ProtonVault/releases/tag/v0.2.0-alpha.2).
+1. Download the ARM64 DMG from [Releases](https://github.com/flixerdev/ProtonVault/releases/tag/v1.0.0).
 2. Open the DMG and drag ProtonVault into Applications.
 3. Open ProtonVault, select **Integration → Install Plugin**, and restart Steam.
 4. Select a game, click **Capture Current**, and save your preset.
@@ -115,10 +115,10 @@ Both players need the relevant game and compatible tools installed. Review the J
 
 ProtonVault preserves launch options verbatim rather than hard-coding every possible NotProton setting. It does not inject a HUD, change rendering itself or add a resolution setting.
 
-## Alpha validation
+## Testing
 
 - Tested on Apple Silicon M4, macOS 27.2 and NotProton CrossOver 41428.
-- 57 native regression tests and 10 legacy Python tests passed for Alpha 2. One opt-in test that writes to the real Steam configuration was skipped. The earlier alpha verified both runner-switch directions on this installation.
+- 57 native regression tests and 10 legacy Python tests passed in the previous release. One opt-in test that writes to the real Steam configuration was skipped. The earlier alpha verified both runner-switch directions on this installation.
 - Real RDR2 FEX → Rosetta → FEX configuration round trip passed; original Steam configuration and launch-options file verified byte-for-byte.
 - Live RDR2 launch-options capture and JSON round trip passed.
 
@@ -138,11 +138,11 @@ Online sharing is not implemented yet. Nothing is collected or published automat
 
 | Feature | Status |
 | :--- | :--- |
-| Native preset manager | Implemented · preview |
-| One-click plugin installation | Implemented · preview |
-| Import and export | Implemented · preview |
-| Native branding and adaptive appearance | Implemented · preview |
-| Visual preset editor and Quick Search | Implemented · preview |
+| Native preset manager | Implemented |
+| One-click plugin installation | Implemented |
+| Import and export | Implemented |
+| Native branding and adaptive appearance | Implemented |
+| Visual preset editor and Quick Search | Implemented |
 | Favorites and preset comparison | Planned |
 | Community Presets | Planned |
 | Live switching while Steam is open | Under consideration |
