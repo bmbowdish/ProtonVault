@@ -12,6 +12,8 @@ MASTER="$PWD/.build/ProtonVault-1024.png"
 rm -rf "$APP" "$ICONSET"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$ICONSET"
 cp "$BIN" "$APP/Contents/MacOS/ProtonVault"
+cp ../LICENSE "$APP/Contents/Resources/LICENSE.txt"
+cp ../COPYRIGHT "$APP/Contents/Resources/COPYRIGHT.txt"
 
 # Render a transparent logo directly, without Quick Look white matte.
 swift branding/render-logo.swift "$MASTER"
@@ -44,6 +46,7 @@ cat > "$APP/Contents/Info.plist" <<'EOF'
 <plist version="1.0"><dict>
 <key>CFBundleExecutable</key><string>ProtonVault</string>
 <key>CFBundleIdentifier</key><string>dev.flixer.protonvault</string>
+<key>NSHumanReadableCopyright</key><string>Copyright (c) 2026 flixerdev. GPL-3.0-only.</string>
 <key>CFBundleName</key><string>ProtonVault</string>
 <key>CFBundleDisplayName</key><string>ProtonVault</string>
 <key>CFBundleIconFile</key><string>ProtonVault.icns</string>

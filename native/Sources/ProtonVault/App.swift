@@ -7,6 +7,16 @@ import UniformTypeIdentifiers
         Window("ProtonVault", id: "main") { PolishedVaultView().frame(minWidth: 910, minHeight: 600) }
             .defaultSize(width: 1130, height: 735)
             .windowStyle(.hiddenTitleBar)
+            .commands {
+                CommandGroup(after: .appInfo) {
+                    Button("License") {
+                        if let url = Bundle.main.url(forResource: "LICENSE", withExtension: "txt") {
+                            NSWorkspace.shared.open(url)
+                        }
+                    }
+                    .disabled(Bundle.main.url(forResource: "LICENSE", withExtension: "txt") == nil)
+                }
+            }
     }
 }
 struct VaultView: View {

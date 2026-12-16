@@ -11,7 +11,7 @@ A native macOS configuration manager for Steam and [NotProton](https://github.co
 [![macOS](https://img.shields.io/badge/macOS-13%2B-111827?style=flat-square&logo=apple&logoColor=white)](#getting-started)
 [![SwiftUI](https://img.shields.io/badge/SwiftUI-Native-0A84FF?style=flat-square&logo=swift&logoColor=white)](#features)
 [![Release](https://img.shields.io/badge/Release-1.0.0-0A84FF?style=flat-square)](#roadmap)
-[![License](https://img.shields.io/badge/License-MIT-64748B?style=flat-square)](LICENSE)
+[![License](https://img.shields.io/badge/License-GPL--3.0-64748B?style=flat-square)](LICENSE)
 
 [Download](https://github.com/flixerdev/ProtonVault/releases/tag/v1.0.0) · [Getting started](#getting-started) · [Roadmap](#roadmap) · [Report an issue](https://github.com/flixerdev/ProtonVault/issues)
 
@@ -200,9 +200,17 @@ See [Architecture](docs/ARCHITECTURE.md) and [Brand guidelines](native/branding/
 
 ---
 
-<div align="center">
+## License
 
-**ProtonVault** · [MIT License](LICENSE)
+ProtonVault is licensed under [GNU GPL-3.0-only](LICENSE). Contributions are welcome through issues and pull requests. You may use, study, modify and redistribute the code under the GPL, including its source-disclosure and copyright-notice requirements.
+
+Official releases are published by flixerdev in this repository. Independent forks must not imply that they are official releases.
+
+Versions previously released under MIT retain their original license permissions.
+
+Copyright (c) 2026 flixerdev.
+
+<div align="center">
 
 Independent project. Not affiliated with Valve, NotProton or CodeWeavers.
 
