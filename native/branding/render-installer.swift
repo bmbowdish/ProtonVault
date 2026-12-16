@@ -2,7 +2,9 @@ import AppKit
 import CoreGraphics
 
 // Finder draws the actual draggable icons above this background.
-let width = 640, height = 360
+let width = 652, height = 384
+let designWidth: CGFloat = 640
+let bottomBleed: CGFloat = 24
 let space = CGColorSpace(name: CGColorSpace.sRGB)!
 let ctx = CGContext(data: nil, width: width * 2, height: height * 2,
                     bitsPerComponent: 8, bytesPerRow: width * 8,
@@ -20,11 +22,12 @@ NSGraphicsContext.current = NSGraphicsContext(cgContext: ctx, flipped: false)
 func centered(_ text: String, y: CGFloat, size: CGFloat, weight: NSFont.Weight, color: NSColor) {
     let a: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: size, weight: weight), .foregroundColor: color]
     let s = NSAttributedString(string: text, attributes: a)
-    s.draw(at: CGPoint(x: (CGFloat(width) - s.size().width)/2, y: y))
+    s.draw(at: CGPoint(x: (designWidth - s.size().width)/2, y: y + bottomBleed))
 }
 centered("ProtonVault", y: 290, size: 31, weight: .semibold, color: NSColor(srgbRed: 0.95, green: 0.97, blue: 0.99, alpha: 1))
 centered("Drag ProtonVault into Applications", y: 42, size: 15, weight: .regular, color: NSColor(srgbRed: 0.72, green: 0.79, blue: 0.88, alpha: 1))
 NSGraphicsContext.restoreGraphicsState()
+ctx.translateBy(x: 0, y: bottomBleed)
 ctx.setStrokeColor(CGColor(srgbRed: 0.48, green: 0.60, blue: 0.74, alpha: 1))
 ctx.setLineWidth(2.5)
 ctx.setLineCap(.round)
