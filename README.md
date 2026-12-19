@@ -24,6 +24,8 @@ A native macOS configuration manager for Steam and [NotProton](https://github.co
 >
 > I’m taking a few days off for the holidays. Development will resume after this short break. The project is not abandoned, and issues and pull requests remain welcome, although responses may be slower than usual.
 >
+> After the break, the next planned milestone is a beta release introducing Community Presets, allowing users to discover and share game configurations and help shape the feature through early feedback.
+>
 > Thank you for your support, and happy holidays!
 
 ## Why ProtonVault?
