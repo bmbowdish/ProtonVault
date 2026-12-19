@@ -135,13 +135,29 @@ ProtonVault preserves launch options verbatim rather than hard-coding every poss
 
 ## Community Presets
 
-![Coming soon](https://img.shields.io/badge/Coming%20Soon-Community%20Presets-0A84FF?style=flat-square)
+![In development](https://img.shields.io/badge/In%20Development-Community%20Presets-0A84FF?style=flat-square)
 
 A planned space to discover and share configurations from other Mac gamers, compare setups and find a starting point for your own hardware.
 
 **Required:** game and configuration. **Optional:** macOS version, M-series chip, unified memory, reported FPS and test conditions, CrossOver and NotProton versions.
 
-Online sharing is not implemented yet. Nothing is collected or published automatically.
+Community sharing is currently in development and is not included in the stable public release. Nothing is published automatically.
+
+### A little early Christmas gift from Flixer 🎄
+
+Before I take a few days off, here's a little sneak peek at what I've been working on for the upcoming Community Presets beta. You'll be able to browse community configurations, filter by Apple Silicon chip and graphics backend, and explore reported performance, settings and helpful fixes or mods in one place.
+
+<p align="center">
+  <img src="docs/images/community-preview.jpg" width="100%" alt="Early Community Presets browsing interface">
+</p>
+
+<p align="center">
+  <img src="docs/images/community-preset-detail.jpg" width="100%" alt="Early community preset detail view with hardware, graphics, resolution, reported FPS and mod resources">
+</p>
+
+*These screenshots show an early development preview using a local demo preset. The interface and functionality may change before the beta, and the displayed FPS is not a verified benchmark.*
+
+Happy holidays, and thank you for supporting ProtonVault! — Flixer
 
 ## Roadmap
 
@@ -153,7 +169,7 @@ Online sharing is not implemented yet. Nothing is collected or published automat
 | Native branding and adaptive appearance | Implemented |
 | Visual preset editor and Quick Search | Implemented |
 | Favorites and preset comparison | Planned |
-| Community Presets | Planned |
+| Community Presets | In development — beta planned |
 | Live switching while Steam is open | Under consideration |
 | Notarized public distribution | Planned |
 
