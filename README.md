@@ -19,6 +19,13 @@ A native macOS configuration manager for Steam and [NotProton](https://github.co
 
 ---
 
+> [!NOTE]
+> **Holiday break — December 19, 2026**
+>
+> I’m taking a few days off for the holidays. Development will resume after this short break. The project is not abandoned, and issues and pull requests remain welcome, although responses may be slower than usual.
+>
+> Thank you for your support, and happy holidays!
+
 ## Why ProtonVault?
 
 I made ProtonVault because I kept changing NotProton settings while testing games and wanted an easy way to save a working setup before trying something else.
