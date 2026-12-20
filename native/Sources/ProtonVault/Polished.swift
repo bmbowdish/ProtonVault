@@ -41,6 +41,8 @@ struct PolishedVaultView: View {
     @State private var applying: Preset?
     @State private var deleting: Preset?
     @State private var showApply = false
+    /// Whether the apply being confirmed writes launch options too, or only the compatibility tool.
+    @State private var applyIncludesLaunchOptions = false
     @State private var showDelete = false
     @State private var toastQueue = ToastQueue()
     @State private var toastExpiryTask: Task<Void, Never>?
@@ -274,14 +276,20 @@ struct PolishedVaultView: View {
             Text("Your original snapshot is protected. Replacing it requires confirmation.")
         }
         .confirmationDialog("Apply this preset?", isPresented: $showApply, titleVisibility: .visible) {
-            Button("Apply compatibility tool") {
+            Button(applyIncludesLaunchOptions ? "Apply tool and launch options" : "Apply compatibility tool") {
                 guard let p = applying else { return }
                 attempt {
                     guard let baseline = applyBaseline, account == applyAccount,
                           selectedGame?.id == p.appid else { throw VaultFailure(message: "Selection changed. Review the preset again.") }
-                    try Vault.apply(p, user: account, expected: baseline)
-                    reloadLive()
-                    notify("Launch options unchanged. Reopen Steam, paste saved options manually and check whether NotProton requires a prefix rebuild.", title: "Compatibility tool applied", kind: .warning)
+                    if applyIncludesLaunchOptions {
+                        try Vault.applyFully(p, user: account, expected: baseline)
+                        reloadLive()
+                        notify("Reopen Steam and check whether NotProton requires a prefix rebuild.", title: "Preset applied", kind: .success)
+                    } else {
+                        try Vault.apply(p, user: account, expected: baseline)
+                        reloadLive()
+                        notify("Launch options unchanged. Reopen Steam, paste saved options manually and check whether NotProton requires a prefix rebuild.", title: "Compatibility tool applied", kind: .warning)
+                    }
                 }
             }
         } message: {
@@ -944,13 +952,18 @@ struct PolishedVaultView: View {
 
     private func presetActions(_ preset: Preset, matches: Bool) -> some View {
         HStack(spacing: 10) {
-            Button { applyBaseline = live; applyAccount = account; applying = preset; showApply = true } label: {
-                Label("Apply Tool", systemImage: "play")
+            let canApply = !account.isEmpty && live != nil && liveError == nil && !Vault.steamRunning
+            let toolDiffers = live?.compat_tool != preset.compat_tool
+            let optionsDiffer = live.map { Vault.launchOptionsToApply(preset, current: $0.launch_options) != $0.launch_options } ?? false
+            Button { confirmApply(preset, includingLaunchOptions: true) } label: {
+                Label("Apply Preset", systemImage: "play")
             }
             .buttonStyle(VaultActionStyle(primary: true))
-            .disabled(account.isEmpty || live == nil || liveError != nil || Vault.steamRunning || preset.compat_tool.isEmpty || live?.compat_tool == preset.compat_tool)
-            .help(account.isEmpty ? "Select a Steam account first" : "Quit Steam before applying the compatibility tool. Launch options must be copied manually.")
+            .disabled(!canApply || !(toolDiffers || optionsDiffer))
+            .help(account.isEmpty ? "Select a Steam account first" : "Quit Steam before applying. Writes this preset's compatibility tool and launch options to Steam.")
             Menu {
+                Button("Apply Tool Only") { confirmApply(preset, includingLaunchOptions: false) }
+                    .disabled(!canApply || preset.compat_tool.isEmpty || !toolDiffers)
                 Button("Copy Launch Options") {
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString(preset.launch_options, forType: .string)
@@ -1099,12 +1112,32 @@ struct PolishedVaultView: View {
             }
         }
     }
+    private func confirmApply(_ preset: Preset, includingLaunchOptions: Bool) {
+        applyBaseline = live
+        applyAccount = account
+        applying = preset
+        applyIncludesLaunchOptions = includingLaunchOptions
+        showApply = true
+    }
     private var applyPreview: String {
         guard let old = applyBaseline, let new = applying else { return "Current configuration unavailable." }
+        var launchOptions: String
+        if applyIncludesLaunchOptions {
+            let updated = Vault.launchOptionsToApply(new, current: old.launch_options)
+            launchOptions = updated == old.launch_options ? "Unchanged"
+                : "will be replaced with:\n" + (updated.isEmpty ? "(empty)" : updated)
+            let warnings = updated == old.launch_options ? [] : LaunchOptionReview.warnings(for: updated)
+            if !warnings.isEmpty {
+                launchOptions += "\n\nCheck before applying:\n" + warnings.map { "• " + $0 }.joined(separator: "\n")
+            }
+        } else {
+            launchOptions = "protected; no automatic changes. Copy the saved string and paste it manually in Steam."
+        }
         return "Account: " + Vault.accountLabel(applyAccount) + "\nGame: " + new.game_name
             + "\nCompatibility tool: " + (old.compat_tool == new.compat_tool ? "Unchanged" : "\(old.compat_tool) → \(new.compat_tool)")
-            + "\nLaunch options: protected; no automatic changes. Copy the saved string and paste it manually in Steam."
+            + "\nLaunch options: " + launchOptions
             + "\n\nSteam must be closed. Backups are created before writing. Tool changes may require a manual prefix rebuild."
+            + (applyIncludesLaunchOptions ? " Launch options can run commands, so read them before applying a preset you did not make." : "")
     }
 
     private func persistPreset(_ changed: Preset) {

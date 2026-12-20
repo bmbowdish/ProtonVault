@@ -180,8 +180,45 @@ enum Vault {
         guard !steamRunning else { throw VaultFailure(message: "Steam reopened. No changes applied.") }
         try commitChanges([(config, c.source, updated)])
     }
+    /// The launch options a full apply of `p` writes: the preset's own string, except that the
+    /// ProtonVault marker stays as the game has it now. The marker is this app's bookkeeping,
+    /// not part of a configuration, so applying a preset should not switch it.
+    static func launchOptionsToApply(_ p: Preset, current: String) -> String {
+        settingMarker(markerEnabled(current), in: p.launch_options)
+    }
+    /// Plans applying a whole preset: the compatibility tool exactly as `prepareToolRestore` does,
+    /// plus the launch options. Returns the new contents of the config and local settings files.
+    static func prepareFullApply(_ p: Preset, expected: Preset?, local: VDF, config: VDF) throws -> (config: String, local: String) {
+        try validatePreset(p)
+        let updatedConfig = try prepareToolRestore(p, expected: expected, local: local, config: config)
+        let path = appRoot + [p.appid, "LaunchOptions"]
+        let current = local.value(path) ?? ""
+        let options = launchOptionsToApply(p, current: current)
+        if options == current { return (updatedConfig, local.source) }
+        // A line break cannot be represented in Steam's settings file.
+        guard !options.contains(where: \.isNewline) else {
+            throw VaultFailure(message: "Launch options contain a line break and cannot be applied.")
+        }
+        guard local.blockEnds[appRoot.map { $0.lowercased() }] != nil else {
+            throw VaultFailure(message: "Steam settings block not found.")
+        }
+        return (updatedConfig, try local.replacing(path, with: options))
+    }
+    /// Applies a preset's compatibility tool and launch options together. Steam must be closed.
+    /// Both files are backed up, and the first is rolled back if the second cannot be written.
+    static func applyFully(_ p: Preset, user: String, expected: Preset? = nil) throws {
+        guard users().contains(user) else { throw VaultFailure(message: "Select a Steam account.") }
+        guard !steamRunning else { throw VaultFailure(message: "Quit Steam completely before applying a preset.") }
+        let localFile = local(user)
+        let localSettings = try read(localFile)
+        let configSettings = try read(config)
+        let plan = try prepareFullApply(p, expected: expected, local: localSettings, config: configSettings)
+        guard !steamRunning else { throw VaultFailure(message: "Steam reopened. No changes applied.") }
+        try commitChanges([(config, configSettings.source, plan.config), (localFile, localSettings.source, plan.local)])
+    }
     // NotProton stores its per-game "Enable ProtonVault marker" switch as this assignment in the
-    // game's Steam launch options. It is the only part of the launch options ProtonVault ever writes.
+    // game's Steam launch options. Apart from applying a whole preset, it is the only part of the
+    // launch options ProtonVault writes.
     static let markerToken = "NOTPROTON_PROTONVAULT=1"
     /// Matches the marker only as a whole word, never inside a path or another value.
     private static let markerPattern = #"(?<!\S)"# + NSRegularExpression.escapedPattern(for: markerToken) + #"(?!\S)"#
