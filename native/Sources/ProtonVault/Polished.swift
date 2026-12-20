@@ -26,6 +26,7 @@ struct PolishedVaultView: View {
     @State private var globeMonitor: Any?
 
     @AppStorage("ProtonVault.recentGames") private var recentGameStorage = ""
+    @AppStorage("ProtonVault.hiddenGames") private var hiddenGameStorage = ""
     @State private var showPalette = false
     @State private var pendingCommand: WorkspaceCommand?
     @State private var pendingCaptureGame: String?
@@ -62,12 +63,25 @@ struct PolishedVaultView: View {
     @State private var applyAccount = ""
 
 
-    private var library: [Game] {
+    /// Installed games plus any game that only exists as a saved preset.
+    private var fullLibrary: [Game] {
         var indexed = Dictionary(uniqueKeysWithValues: games.filter { $0.id != "228980" }.map { ($0.id, $0) })
         for preset in presets where indexed[preset.appid] == nil && preset.appid != "228980" {
             indexed[preset.appid] = Game(id: preset.appid, name: preset.game_name)
         }
         return indexed.values.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    }
+    // Hiding a game only removes it from the lists in this app. Its presets are kept.
+    private var hiddenGameIDs: Set<String> { Set(hiddenGameStorage.split(separator: ",").map(String.init)) }
+    private var library: [Game] { fullLibrary.filter { !hiddenGameIDs.contains($0.id) } }
+    private var hiddenGames: [Game] { fullLibrary.filter { hiddenGameIDs.contains($0.id) } }
+    private func setHidden(_ game: Game, _ hidden: Bool) {
+        var ids = hiddenGameIDs
+        if hidden { ids.insert(game.id) } else { ids.remove(game.id) }
+        hiddenGameStorage = ids.sorted().joined(separator: ",")
+        guard hidden else { return }
+        if selection == game.id { selection = "home" }
+        notify("Its presets are kept. Unhide it from Overview → Settings → Hidden games.", title: game.name + " hidden", kind: .info)
     }
     private var selectedGame: Game? { library.first { $0.id == selection } }
 
@@ -373,6 +387,19 @@ struct PolishedVaultView: View {
                                 Text("Dark").tag("dark")
                             }.labelsHidden().pickerStyle(.segmented).frame(width: 220)
                         }.padding(.vertical, 12)
+                        if !hiddenGames.isEmpty {
+                            Divider()
+                            HStack(spacing: 12) {
+                                Image(systemName: "eye.slash").frame(width: 24).foregroundStyle(.secondary)
+                                Text("Hidden games").font(.callout.weight(.medium))
+                                Spacer()
+                                Menu("\(hiddenGames.count) hidden") {
+                                    ForEach(hiddenGames) { game in Button("Unhide " + game.name) { setHidden(game, false) } }
+                                    Divider()
+                                    Button("Unhide all") { hiddenGameStorage = "" }
+                                }.frame(maxWidth: 250)
+                            }.padding(.vertical, 12)
+                        }
                     }.padding(.vertical, -8)
                 }
             }.padding(26).frame(maxWidth: 1100, alignment: .leading).frame(maxWidth: .infinity, alignment: .center).floatingScrollbar()
@@ -462,6 +489,7 @@ struct PolishedVaultView: View {
         Divider()
         Button { captureQuick(game) } label: { Label("Capture current configuration", systemImage: "camera") }.disabled(account.isEmpty)
         Button { importPreset(for: game) } label: { Label("Import preset…", systemImage: "square.and.arrow.down") }
+        Button { setHidden(game, true) } label: { Label("Hide game", systemImage: "eye.slash") }
         let saved = presets.filter { $0.appid == game.id }
         if !saved.isEmpty {
             Menu("Copy launch options") {
