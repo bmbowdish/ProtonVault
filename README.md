@@ -75,7 +75,6 @@ Status:
 ```bash
 git clone https://github.com/bmbowdish/ProtonVault.git
 cd ProtonVault
-git switch local-tweaks
 bash native/build-app.sh
 open native/dist/ProtonVault.app
 ```
