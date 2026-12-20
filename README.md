@@ -55,14 +55,14 @@ The saved-files fallback also relaxes upstream's rule of only showing verified l
 
 ### Which of these belong upstream
 
-| Change | Fit for upstream | Reasoning |
-| :--- | :--- | :--- |
-| Hide game | Yes | Library management only; touches nothing in Steam. |
-| Fewer "Unknown" tiles | Yes | Corrects misleading output. |
-| Capture falls back to saved files | Maybe | Fixes a real dead end, but trades away the guarantee that shown values are live. |
-| Launch Steam with live settings | Maybe | Removes the biggest setup hurdle and is opt-in, but upstream's diagnostics note says the app does not change Steam launch flags. |
-| Enable / Disable Marker | No, as built | Contradicts the "protected launch options" promise. |
-| Cycle Steam | No | A workaround for one workflow. |
+| Change | Fit for upstream | Proposed PR | Reasoning |
+| :--- | :--- | :--- | :--- |
+| Hide game | Yes | [#1](https://github.com/flixerdev/ProtonVault/pull/1) | Library management only; touches nothing in Steam. |
+| Fewer "Unknown" tiles | Yes | [#1](https://github.com/flixerdev/ProtonVault/pull/1) | Corrects misleading output. |
+| Capture falls back to saved files | Maybe | N/A | Fixes a real dead end, but trades away the guarantee that shown values are live. |
+| Launch Steam with live settings | Maybe | N/A | Removes the biggest setup hurdle and is opt-in, but upstream's diagnostics note says the app does not change Steam launch flags. |
+| Enable / Disable Marker | No, as built | N/A | Contradicts the "protected launch options" promise. |
+| Cycle Steam | No | N/A | A workaround for one workflow. |
 
 Status:
 
