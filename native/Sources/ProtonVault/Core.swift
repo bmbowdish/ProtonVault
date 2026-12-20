@@ -203,6 +203,20 @@ enum Vault {
         // A bare %command% is what Steam does anyway, so leave the field empty instead.
         return stripped.trimmingCharacters(in: .whitespaces) == "%command%" ? "" : stripped
     }
+    /// Every game's saved Steam launch options, keyed by app ID. Games with none are absent.
+    static func launchOptions(in local: VDF) -> [String: String] {
+        let apps = appRoot.map { $0.lowercased() }
+        var result: [String: String] = [:]
+        for (path, token) in local.fields
+        where path.count == apps.count + 2 && Array(path.prefix(apps.count)) == apps && path.last == "launchoptions" {
+            result[path[apps.count]] = token.value
+        }
+        return result
+    }
+    static func launchOptions(user: String) throws -> [String: String] {
+        guard users().contains(user) else { throw VaultFailure(message: "Select a Steam account.") }
+        return launchOptions(in: try read(local(user)))
+    }
     /// Returns the contents of `local` with the marker switched for one game.
     /// `expected` is the launch-options string the caller last showed the user.
     static func prepareMarker(_ enabled: Bool, appid: String, expected: String, local: VDF) throws -> String {

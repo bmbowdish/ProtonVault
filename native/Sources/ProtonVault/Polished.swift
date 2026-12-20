@@ -624,6 +624,10 @@ struct PolishedVaultView: View {
                     .labelsHidden().toggleStyle(.switch)
             }
         }
+        panel {
+            MarkerChecklist(games: library.filter { game in games.contains { $0.id == game.id } }, account: account,
+                            onFailure: { notify($0) }, onChange: reloadLive)
+        }
     }
 
     private var communityPage: some View {

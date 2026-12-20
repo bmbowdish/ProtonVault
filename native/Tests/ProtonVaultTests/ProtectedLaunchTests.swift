@@ -38,6 +38,12 @@ final class ProtectedLaunchTests: XCTestCase {
         XCTAssertEqual(Vault.settingMarker(false, in: "A=1 NOTPROTON_PROTONVAULT=1 %command%"), "A=1 %command%")
         XCTAssertEqual(Vault.settingMarker(false, in: "A=1 %command% NOTPROTON_PROTONVAULT=1"), "A=1 %command%")
     }
+    func testLaunchOptionsListsEveryGameThatHasThem() throws {
+        let local = try VDF("""
+        "UserLocalConfigStore" { "Software" { "Valve" { "Steam" { "apps" { "123" { "LaunchOptions" "NOTPROTON_PROTONVAULT=1 %command%" "cloud" { "LaunchOptions" "nested" } } "456" { "launchoptions" "B=1 %command%" } "789" { "Other" "2" } } "LaunchOptions" "stray" } } } }
+        """)
+        XCTAssertEqual(Vault.launchOptions(in: local), ["123": "NOTPROTON_PROTONVAULT=1 %command%", "456": "B=1 %command%"])
+    }
     func testMarkerWritesOnlyThatGame() throws {
         let local = try VDF("""
         "UserLocalConfigStore" { "Software" { "Valve" { "Steam" { "apps" { "123" { "LaunchOptions" "A='x \\"y\\"' %command%" "Other" "1" } "456" { "LaunchOptions" "B=1 %command%" } "789" { "Other" "2" } } } } } }
