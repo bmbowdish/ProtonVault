@@ -180,6 +180,45 @@ enum Vault {
         guard !steamRunning else { throw VaultFailure(message: "Steam reopened. No changes applied.") }
         try commitChanges([(config, c.source, updated)])
     }
+    // Local patch: NotProton's per-game "Enable ProtonVault marker" switch is this token
+    // in the game's Steam launch options. Only this token is ever added or removed.
+    static let markerToken = "NOTPROTON_PROTONVAULT=1"
+    static func markerEnabled(_ options: String) -> Bool {
+        options.range(of: #"(?<!\S)NOTPROTON_PROTONVAULT=1(?!\S)"#, options: .regularExpression) != nil
+    }
+    static func settingMarker(_ on: Bool, in options: String) -> String {
+        if on {
+            if markerEnabled(options) { return options }
+            if options.trimmingCharacters(in: .whitespaces).isEmpty { return markerToken + " %command%" }
+            // Environment assignments only work in front of %command%.
+            return markerToken + (options.contains("%command%") ? " " : " %command% ") + options
+        }
+        let result = options
+            .replacingOccurrences(of: #"\s+NOTPROTON_PROTONVAULT=1$"#, with: "", options: .regularExpression)
+            .replacingOccurrences(of: #"(?<!\S)NOTPROTON_PROTONVAULT=1(?:\s+|$)"#, with: "", options: .regularExpression)
+        return result.trimmingCharacters(in: .whitespaces) == "%command%" ? "" : result
+    }
+    static func prepareMarker(_ on: Bool, appid: String, expected: String, local: VDF) throws -> String {
+        let path = appRoot + [appid, "LaunchOptions"]
+        let current = local.value(path) ?? ""
+        guard UInt32(appid) != nil, current == expected else {
+            throw VaultFailure(message: "Launch options changed since they were read. Refresh and try again.")
+        }
+        let next = settingMarker(on, in: current)
+        if next == current { return local.source }
+        guard local.blockEnds[appRoot.map { $0.lowercased() }] != nil else {
+            throw VaultFailure(message: "Steam settings block not found.")
+        }
+        return try local.replacing(path, with: next)
+    }
+    static func setMarker(_ on: Bool, game: Game, user: String, expected: String) throws {
+        guard users().contains(user) else { throw VaultFailure(message: "Select a Steam account.") }
+        guard !steamRunning else { throw VaultFailure(message: "Quit Steam completely before changing the ProtonVault marker.") }
+        let l = try read(local(user))
+        let updated = try prepareMarker(on, appid: game.id, expected: expected, local: l)
+        guard !steamRunning else { throw VaultFailure(message: "Steam reopened. No changes applied.") }
+        try commitChanges([(local(user), l.source, updated)])
+    }
     static func prepareToolRestore(_ p: Preset, expected: Preset?, local: VDF, config: VDF) throws -> String {
         if let expected {
             guard expected.appid == p.appid,

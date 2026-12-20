@@ -24,4 +24,12 @@ final class PresetSummaryTests: XCTestCase {
     func testDPIInversion() {
         XCTAssertEqual(PresetSummary("NOTPROTON_RETINA_DPI=0 %command%").graphics.last?.value, "Enabled")
     }
+    func testX87NotApplicableUnderRosetta() {
+        let rosetta = PresetSummary("WINEMSYNC=1 %command%", defaults: ["CX_X86_EMULATOR": "rosetta"])
+        XCTAssertEqual(rosetta.cpu.first { $0.label == "Reduced x87 precision" }?.value, "Not applicable")
+        let fex = PresetSummary("WINEMSYNC=1 %command%", defaults: ["CX_X86_EMULATOR": "fex"])
+        XCTAssertEqual(fex.cpu.first { $0.label == "Reduced x87 precision" }?.value, "Unknown")
+        let auto = PresetSummary("%command%", defaults: ["CX_GRAPHICS_BACKEND": "auto"])
+        XCTAssertEqual(auto.graphics.first { $0.label == "Backend" }?.value, "Automatic")
+    }
 }

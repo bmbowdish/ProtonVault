@@ -9,7 +9,7 @@ struct PresetSetting: Identifiable {
     var color: Color {
         switch value {
         case "Enabled": return .green
-        case "Disabled": return .secondary
+        case "Disabled", "Not applicable": return .secondary
         case "Unknown": return .orange
         default: return .primary
         }
@@ -44,8 +44,11 @@ struct PresetSummary {
         setting(label, key, mapping: ["1": inverted ? "Disabled" : "Enabled", "0": inverted ? "Enabled" : "Disabled"])
     }
     var cpu: [PresetSetting] {
-        [setting("Emulator", "CX_X86_EMULATOR", mapping: ["fex":"FEX", "crossarch":"CrossArch", "rosetta":"Rosetta", "auto":"Automatic"]),
-         toggle("Reduced x87 precision", "FEX_X87REDUCEDPRECISION")]
+        let x87 = toggle("Reduced x87 precision", "FEX_X87REDUCEDPRECISION")
+        // Local patch: this is a FEX setting, so it has no value when the emulator is Rosetta.
+        let rosetta = (values["CX_X86_EMULATOR"] ?? defaults["CX_X86_EMULATOR"]) == "rosetta"
+        return [setting("Emulator", "CX_X86_EMULATOR", mapping: ["fex":"FEX", "crossarch":"CrossArch", "rosetta":"Rosetta", "auto":"Automatic"]),
+                rosetta && x87.value == "Unknown" ? PresetSetting(label: x87.label, value: "Not applicable", explicit: true) : x87]
     }
     var graphics: [PresetSetting] {
         [setting("Backend", "CX_GRAPHICS_BACKEND", mapping: ["dxmt":"DXMT", "d3dmetal":"D3DMetal", "dxvk":"DXVK", "wined3d":"WineD3D", "auto":"Automatic"]),
@@ -60,7 +63,14 @@ struct PresetSummary {
          toggle("MFXSwitch default provider", "NOTPROTON_MFXSWITCH_DEFAULT")]
     }
     init(_ preset: Preset) {
-        self.init(preset.launch_options, defaults: preset.default_snapshot ?? Self.localDefaults(preset.compat_tool))
+        var defaults = preset.default_snapshot ?? Self.localDefaults(preset.compat_tool)
+        // Local patch: presets captured before the automatic-backend fallback was read
+        // have no backend in their snapshot; fill only that gap from the launcher.
+        if preset.default_snapshot != nil, defaults["CX_GRAPHICS_BACKEND"] == nil,
+           Self.localDefaults(preset.compat_tool)["CX_GRAPHICS_BACKEND"] == "auto" {
+            defaults["CX_GRAPHICS_BACKEND"] = "auto"
+        }
+        self.init(preset.launch_options, defaults: defaults)
     }
     // Read only recognized NotProton defaults. Never execute a launch string.
     static func localDefaults(_ tool: String) -> [String: String] {
@@ -109,6 +119,8 @@ struct PresetSummary {
                 }
             }
         }
+        // Local patch: with no backend chosen anywhere, the launcher itself falls back to automatic.
+        if result["CX_GRAPHICS_BACKEND"] == nil, launcher.contains("CX_GRAPHICS_BACKEND:-auto") { result["CX_GRAPHICS_BACKEND"] = "auto" }
         if flavor == "rosetta" { result["CX_X86_EMULATOR"] = "rosetta" }
         else if arm && result["CX_X86_EMULATOR"] == nil { result["CX_X86_EMULATOR"] = "auto" }
         return result
