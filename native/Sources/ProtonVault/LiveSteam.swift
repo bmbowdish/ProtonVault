@@ -6,26 +6,37 @@ enum LiveSteam {
         let type: String
         let webSocketDebuggerUrl: String?
     }
-    /// Steam's loopback debugging endpoint is not there at all (Steam was started without it).
+    /// Nothing that looks like Steam is listening on the debugging port: Steam is closed or was
+    /// started without the interface. Distinct from a failed verification, so callers can fall back.
     struct InterfaceUnavailable: LocalizedError {
         var errorDescription: String? { "Steam debugging interface unavailable." }
     }
-    /// Local patch: true when Steam's own client page answers on the loopback debugging port,
-    /// which only happens when Steam was started with -cef-enable-debugging.
-    static func interfaceAvailable() async -> Bool {
+    private static let targetList = URL(string: "http://127.0.0.1:8080/json/list")!
+    private static let sharedContextTitle = "SharedJSContext"
+    private static func makeSession(requestTimeout: TimeInterval, resourceTimeout: TimeInterval) -> URLSession {
         let configuration = URLSessionConfiguration.ephemeral
-        configuration.timeoutIntervalForRequest = 2
-        configuration.timeoutIntervalForResource = 3
+        configuration.timeoutIntervalForRequest = requestTimeout
+        configuration.timeoutIntervalForResource = resourceTimeout
         configuration.connectionProxyDictionary = [:]
-        let session = URLSession(configuration: configuration)
-        defer { session.invalidateAndCancel() }
-        guard let (data, response) = try? await session.data(from: URL(string: "http://127.0.0.1:8080/json/list")!),
-              (response as? HTTPURLResponse)?.statusCode == 200,
-              let targets = try? JSONDecoder().decode([Target].self, from: data) else { return false }
-        return targets.contains { $0.type == "page" && $0.title == "SharedJSContext" }
+        return URLSession(configuration: configuration)
     }
-    /// Local patch: true once the Steam client has finished loading enough to answer
-    /// settings requests and accept steam:// links (signed in, app details store present).
+    /// The Steam client pages that can be inspected through the debugging interface.
+    private static func sharedContexts(using session: URLSession) async throws -> [Target] {
+        guard let (data, response) = try? await session.data(from: targetList),
+              (response as? HTTPURLResponse)?.statusCode == 200,
+              let targets = try? JSONDecoder().decode([Target].self, from: data) else {
+            throw InterfaceUnavailable()
+        }
+        return targets.filter { $0.type == "page" && $0.title == sharedContextTitle }
+    }
+    /// Whether Steam is running with its debugging interface (started with `-cef-enable-debugging`).
+    static func interfaceAvailable() async -> Bool {
+        let session = makeSession(requestTimeout: 2, resourceTimeout: 3)
+        defer { session.invalidateAndCancel() }
+        return (try? await sharedContexts(using: session))?.isEmpty == false
+    }
+    /// Whether the Steam client has loaded far enough to answer settings requests and accept
+    /// steam:// links: an account is signed in and the app details store exists.
     static func clientReady() async -> Bool {
         let expression = "String(typeof globalThis.appDetailsStore?.RequestAppDetails==='function'&&!!globalThis.loginStore?.currentUser?.accountName)"
         guard let data = try? await evaluate(expression) else { return false }
@@ -121,25 +132,9 @@ enum LiveSteam {
         return (id, account)
     }
     private static func evaluate(_ expression: String) async throws -> Data {
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.timeoutIntervalForRequest = 4
-        configuration.timeoutIntervalForResource = 8
-        configuration.connectionProxyDictionary = [:]
-        let session = URLSession(configuration: configuration)
+        let session = makeSession(requestTimeout: 4, resourceTimeout: 8)
         defer { session.invalidateAndCancel() }
-        // Nothing listening, or something that is not Steam's target list, means the
-        // interface is absent (not a failed verification), so callers may fall back.
-        let data: Data
-        let response: URLResponse
-        do { (data, response) = try await session.data(from: URL(string: "http://127.0.0.1:8080/json/list")!) }
-        catch is URLError { throw InterfaceUnavailable() }
-        guard (response as? HTTPURLResponse)?.statusCode == 200,
-              let listed = try? JSONDecoder().decode([Target].self, from: data) else {
-            throw InterfaceUnavailable()
-        }
-        let targets = listed.filter {
-            $0.type == "page" && $0.title == "SharedJSContext"
-        }
+        let targets = try await sharedContexts(using: session)
         guard targets.count == 1, let raw = targets.first?.webSocketDebuggerUrl,
               let url = URL(string: raw), url.scheme == "ws", url.host == "127.0.0.1", url.port == 8080,
               url.user == nil, url.password == nil else {

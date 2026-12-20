@@ -50,11 +50,15 @@ struct PolishedVaultView: View {
     @State private var pendingUpdate: Preset?
     @State private var showUpdate = false
     @State private var liveError: String?
+    /// The current configuration came from Steam's files while Steam was open, so it may be stale.
     @State private var liveFromDisk = false
-    @State private var cycleStatus: String?
+    /// Progress of the Steam restart in flight, shown on the Integration page; nil when idle.
+    @State private var steamTaskStatus: String?
     @AppStorage("ProtonVault.steamDebugLaunch") private var steamDebugLaunch = false
     /// How long Cycle Steam leaves Steam open before closing it again.
-    private static let cycleOpenSeconds: UInt64 = 10
+    private static let cycleOpenDuration: UInt64 = 10_000_000_000
+    /// How long to wait for a freshly started Steam to finish loading before giving up on it.
+    private static let clientReadyTimeout: TimeInterval = 90
     @State private var liveTask: Task<Void, Never>?
     @State private var liveLoading = false
     @State private var liveKey = ""
@@ -68,7 +72,15 @@ struct PolishedVaultView: View {
     @State private var applyAccount = ""
 
 
-    // Local patch: games the user chose to hide from the library. Presets are kept.
+    /// Installed games plus any game that only exists as a saved preset.
+    private var fullLibrary: [Game] {
+        var indexed = Dictionary(uniqueKeysWithValues: games.filter { $0.id != "228980" }.map { ($0.id, $0) })
+        for preset in presets where indexed[preset.appid] == nil && preset.appid != "228980" {
+            indexed[preset.appid] = Game(id: preset.appid, name: preset.game_name)
+        }
+        return indexed.values.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    }
+    // Hiding a game only removes it from the lists in this app. Its presets are kept.
     private var hiddenGameIDs: Set<String> { Set(hiddenGameStorage.split(separator: ",").map(String.init)) }
     private var library: [Game] { fullLibrary.filter { !hiddenGameIDs.contains($0.id) } }
     private var hiddenGames: [Game] { fullLibrary.filter { hiddenGameIDs.contains($0.id) } }
@@ -76,17 +88,9 @@ struct PolishedVaultView: View {
         var ids = hiddenGameIDs
         if hidden { ids.insert(game.id) } else { ids.remove(game.id) }
         hiddenGameStorage = ids.sorted().joined(separator: ",")
-        if hidden {
-            if selection == game.id { selection = "home" }
-            notify("Its presets are kept. Unhide it from Overview → Settings → Hidden games.", title: game.name + " hidden", kind: .info)
-        }
-    }
-    private var fullLibrary: [Game] {
-        var indexed = Dictionary(uniqueKeysWithValues: games.filter { $0.id != "228980" }.map { ($0.id, $0) })
-        for preset in presets where indexed[preset.appid] == nil && preset.appid != "228980" {
-            indexed[preset.appid] = Game(id: preset.appid, name: preset.game_name)
-        }
-        return indexed.values.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        guard hidden else { return }
+        if selection == game.id { selection = "home" }
+        notify("Its presets are kept. Unhide it from Overview → Settings → Hidden games.", title: game.name + " hidden", kind: .info)
     }
     private var selectedGame: Game? { library.first { $0.id == selection } }
 
@@ -581,40 +585,44 @@ struct PolishedVaultView: View {
                             .foregroundStyle(.secondary)
                     }
                 }
-                Text("Steam").font(.system(size: 28, weight: .semibold)).padding(.top, 8)
-                panel {
-                    HStack(spacing: 16) {
-                        Image(systemName: "arrow.triangle.2.circlepath").font(.system(size: 26))
-                            .foregroundStyle(VaultStyle.blue).frame(width: 46)
-                        VStack(alignment: .leading, spacing: 5) {
-                            Text("Cycle Steam").font(.headline)
-                            Text(cycleStatus ?? "Starts Steam once so plugin and marker changes take effect, then closes it again.")
-                                .foregroundStyle(.secondary)
-                        }
-                        Spacer(minLength: 8)
-                        Button("Cycle Steam") { cycleSteam() }
-                            .buttonStyle(VaultActionStyle())
-                            .disabled(cycleStatus != nil)
-                            .help("Open Steam, wait a few seconds, then quit it. Disabled until Steam has quit.")
-                    }
-                }
-                panel {
-                    HStack(spacing: 16) {
-                        Image(systemName: "dot.radiowaves.left.and.right").font(.system(size: 26))
-                            .foregroundStyle(VaultStyle.blue).frame(width: 46)
-                        VStack(alignment: .leading, spacing: 5) {
-                            Text("Launch Steam with live settings").font(.headline)
-                            Text("Launch Game and Open in Steam start Steam with -cef-enable-debugging, restarting Steam first if it is running without it, so ProtonVault can read current settings while Steam is open.")
-                                .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                            Text("While Steam runs this way, other programs on this Mac can control the Steam client through a local port.")
-                                .font(.caption).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
-                        }
-                        Spacer(minLength: 8)
-                        Toggle("Launch Steam with live settings", isOn: $steamDebugLaunch)
-                            .labelsHidden().toggleStyle(.switch)
-                    }
-                }
+                steamSection
             }.frame(maxWidth: 850, alignment: .leading).padding(26).floatingScrollbar()
+        }
+    }
+
+    @ViewBuilder private var steamSection: some View {
+        Text("Steam").font(.system(size: 28, weight: .semibold)).padding(.top, 8)
+        panel {
+            HStack(spacing: 16) {
+                Image(systemName: "arrow.triangle.2.circlepath").font(.system(size: 26))
+                    .foregroundStyle(VaultStyle.blue).frame(width: 46)
+                VStack(alignment: .leading, spacing: 5) {
+                    Text("Cycle Steam").font(.headline)
+                    Text(steamTaskStatus ?? "Starts Steam once so plugin and marker changes take effect, then closes it again.")
+                        .foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 8)
+                Button("Cycle Steam") { cycleSteam() }
+                    .buttonStyle(VaultActionStyle())
+                    .disabled(steamTaskStatus != nil)
+                    .help("Open Steam, wait a few seconds, then quit it. Disabled until Steam has quit.")
+            }
+        }
+        panel {
+            HStack(spacing: 16) {
+                Image(systemName: "dot.radiowaves.left.and.right").font(.system(size: 26))
+                    .foregroundStyle(VaultStyle.blue).frame(width: 46)
+                VStack(alignment: .leading, spacing: 5) {
+                    Text("Launch Steam with live settings").font(.headline)
+                    Text("Launch Game and Open in Steam start Steam with \(SteamProcess.debuggingArgument), restarting Steam first if it is running without it, so ProtonVault can read current settings while Steam is open.")
+                        .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    Text("While Steam runs this way, other programs on this Mac can control the Steam client through a local port.")
+                        .font(.caption).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 8)
+                Toggle("Launch Steam with live settings", isOn: $steamDebugLaunch)
+                    .labelsHidden().toggleStyle(.switch)
+            }
         }
     }
 
@@ -679,7 +687,10 @@ struct PolishedVaultView: View {
                                 Text("Compatibility tool").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                                 Text(PresetSummary.toolName(live.compat_tool)).font(.headline).textSelection(.enabled)
                                 if let liveError { Label(liveError, systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(.orange) }
-                                else if liveFromDisk { Label("Read from Steam's saved files because Steam's live interface is unavailable. Changes made since Steam started may be missing.", systemImage: "internaldrive").font(.caption).foregroundStyle(.secondary) }
+                                else if liveFromDisk {
+                                    Label("Read from Steam's saved files because Steam's live interface is unavailable. Changes made since Steam started may be missing.", systemImage: "internaldrive")
+                                        .font(.caption).foregroundStyle(.secondary)
+                                }
                                 PresetSummaryView(preset: live)
                                 Divider()
                                 Text("Launch options").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
@@ -784,15 +795,7 @@ struct PolishedVaultView: View {
                         .disabled(!games.contains { $0.id == game.id })
                         .help("Launch with current Steam settings")
                     HStack(spacing: 8) {
-                        // Local patch: flips NotProton's per-game ProtonVault marker switch.
-                        let current = live?.appid == game.id && liveError == nil ? live?.launch_options : nil
-                        let marked = current.map(Vault.markerEnabled) ?? false
-                        Button { if let current { toggleMarker(game, on: !marked, expected: current) } } label: {
-                            Label(marked ? "Disable Marker" : "Enable Marker", systemImage: marked ? "bookmark.slash" : "bookmark")
-                        }
-                        .buttonStyle(VaultActionStyle(foreground: .white, neutralFill: .white.opacity(0.13)))
-                        .disabled(account.isEmpty || current == nil || Vault.steamRunning)
-                        .help(Vault.steamRunning ? "Quit Steam completely to change the ProtonVault marker" : "Flips NotProton's ProtonVault marker switch for this game by editing its Steam launch options")
+                        markerButton(for: game)
                         Button { openSteam(game) } label: { Label("Open in Steam", systemImage: "arrow.up.right.square") }
                             .buttonStyle(VaultActionStyle(foreground: .white, neutralFill: .white.opacity(0.13)))
                     }
@@ -802,6 +805,20 @@ struct PolishedVaultView: View {
             .overlay(alignment: .top) {
                 WindowDragArea().frame(height: 32)
             }
+    }
+
+    /// Switches NotProton's per-game ProtonVault marker. Needs the game's current launch options,
+    /// so it stays disabled until they have been read, and while Steam is open.
+    private func markerButton(for game: Game) -> some View {
+        let options = live?.appid == game.id && liveError == nil ? live?.launch_options : nil
+        let enabled = options.map(Vault.markerEnabled) ?? false
+        return Button { if let options { toggleMarker(game, on: !enabled, expected: options) } } label: {
+            Label(enabled ? "Disable Marker" : "Enable Marker", systemImage: enabled ? "bookmark.slash" : "bookmark")
+        }
+        .buttonStyle(VaultActionStyle(foreground: .white, neutralFill: .white.opacity(0.13)))
+        .disabled(account.isEmpty || options == nil || Vault.steamRunning)
+        .help(Vault.steamRunning ? "Quit Steam completely to change the ProtonVault marker"
+                                 : "Flips NotProton's ProtonVault marker switch for this game by editing its Steam launch options")
     }
 
     private func presetHeading(_ count: Int) -> some View {
@@ -1024,8 +1041,8 @@ struct PolishedVaultView: View {
                 if steamWasRunning {
                     do { snapshot = try await LiveSteam.capture(game, user: selectedAccount) }
                     catch is LiveSteam.InterfaceUnavailable {
-                        // Local patch: Steam is open without its debugging interface, so read
-                        // the saved files instead. They can lag behind changes made this session.
+                        // Steam is open without its debugging interface. Its saved files are the
+                        // next best source, though they can lag behind changes made this session.
                         snapshot = try await Task.detached(priority: .utility) { try Vault.capture(game, user: selectedAccount) }.value
                         fromDisk = true
                     }
@@ -1134,90 +1151,54 @@ struct PolishedVaultView: View {
             notify("A backup of the Steam settings file was saved next to it. Reopen Steam to see the switch.", title: on ? "ProtonVault marker enabled" : "ProtonVault marker disabled", kind: .success)
         }
     }
-    // Local patch: run Steam through one start so settings that need a restart are
-    // picked up, then leave it closed. The button stays disabled until Steam has quit.
-    private func quitSteamAndWait() async -> Bool {
-        for app in NSWorkspace.shared.runningApplications where app.bundleIdentifier == "com.valvesoftware.steam"
-            || ["steam_osx", "steam"].contains(app.executableURL?.lastPathComponent.lowercased() ?? "") {
-            app.terminate()
-        }
-        // Ask politely and wait; never force quit, so Steam can save its settings.
-        for _ in 0..<80 where Vault.steamRunning { try? await Task.sleep(nanoseconds: 500_000_000) }
-        return !Vault.steamRunning
-    }
-    // Local patch: with the "live settings" option on, make sure Steam is running with its
-    // debugging interface before handing it a steam:// link, restarting Steam if needed.
-    private func openInSteam(_ url: URL, failure: String) {
-        guard steamDebugLaunch else {
-            if !NSWorkspace.shared.open(url) { notify(failure) }
-            return
-        }
-        guard cycleStatus == nil else {
+    /// Runs one Steam restart at a time, reporting failures and refreshing the current configuration after.
+    private func runSteamTask(_ task: @escaping @MainActor () async throws -> Void) {
+        guard steamTaskStatus == nil else {
             notify("Steam is still being restarted. Try again in a moment.", title: "Steam is busy", kind: .warning)
             return
         }
-        cycleStatus = "Checking Steam…"
+        steamTaskStatus = "Starting…"
         Task { @MainActor in
-            defer { cycleStatus = nil; reloadLive() }
-            if await LiveSteam.interfaceAvailable() {
-                if !NSWorkspace.shared.open(url) { notify(failure) }
-                return
-            }
-            if Vault.steamRunning {
-                cycleStatus = "Closing Steam…"
-                notify("Steam is running without live settings, so it is being restarted first.", title: "Restarting Steam", kind: .info)
-                guard await quitSteamAndWait() else {
-                    notify("Steam did not quit within 40 seconds. Close any running game or dialog in Steam and try again.", title: "Steam is still running", kind: .warning)
-                    return
-                }
-                try? await Task.sleep(nanoseconds: 1_500_000_000)
-            }
-            guard let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.valvesoftware.steam") else {
-                notify("The Steam app could not be found to open it.")
-                return
-            }
-            cycleStatus = "Opening Steam with live settings…"
-            let configuration = NSWorkspace.OpenConfiguration()
-            configuration.arguments = ["-cef-enable-debugging"]
-            do { _ = try await NSWorkspace.shared.openApplication(at: app, configuration: configuration) }
-            catch { notify("Steam could not be opened: " + error.localizedDescription); return }
-            // Hand over the link only once Steam's client is up, so it is not dropped during startup.
-            var ready = false
-            for _ in 0..<90 {
-                if await LiveSteam.clientReady() { ready = true; break }
-                try? await Task.sleep(nanoseconds: 1_000_000_000)
-            }
-            if !ready {
-                notify("Steam started, but it was not ready for live settings within 90 seconds. It may be updating or waiting for sign-in.", title: "Live settings unavailable", kind: .warning)
-            }
-            if !NSWorkspace.shared.open(url) { notify(failure) }
+            defer { steamTaskStatus = nil; reloadLive() }
+            do { try await task() } catch { notify(error.localizedDescription) }
         }
     }
+    /// Starts Steam once so it loads changes that need a restart, then leaves it closed.
     private func cycleSteam() {
-        guard cycleStatus == nil else { return }
-        cycleStatus = "Starting…"
-        Task { @MainActor in
-            defer { cycleStatus = nil; reloadLive() }
-            let stuck = "Steam did not quit within 40 seconds. Close any running game or dialog in Steam, then quit it yourself."
-            if Vault.steamRunning {
-                cycleStatus = "Closing Steam…"
-                guard await quitSteamAndWait() else { notify(stuck, title: "Steam is still running", kind: .warning); return }
-                try? await Task.sleep(nanoseconds: 1_500_000_000)
-            }
-            guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.valvesoftware.steam") else {
-                notify("The Steam app could not be found to open it.")
-                return
-            }
-            cycleStatus = "Opening Steam…"
-            do { _ = try await NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration()) }
-            catch { notify("Steam could not be opened: " + error.localizedDescription); return }
-            for _ in 0..<60 where !Vault.steamRunning { try? await Task.sleep(nanoseconds: 500_000_000) }
-            guard Vault.steamRunning else { notify("Steam did not start within 30 seconds."); return }
-            cycleStatus = "Steam is open. Closing it in a few seconds…"
-            try? await Task.sleep(nanoseconds: Self.cycleOpenSeconds * 1_000_000_000)
-            cycleStatus = "Closing Steam…"
-            guard await quitSteamAndWait() else { notify(stuck, title: "Steam is still running", kind: .warning); return }
+        runSteamTask {
+            steamTaskStatus = "Closing Steam…"
+            try await SteamProcess.quit()
+            steamTaskStatus = "Opening Steam…"
+            try await SteamProcess.launch()
+            steamTaskStatus = "Steam is open. Closing it in a few seconds…"
+            try? await Task.sleep(nanoseconds: Self.cycleOpenDuration)
+            steamTaskStatus = "Closing Steam…"
+            try await SteamProcess.quit()
             notify("Steam was started once and is now closed.", title: "Steam cycled", kind: .success)
+        }
+    }
+    /// Opens a steam:// link. With "Launch Steam with live settings" on, first makes sure Steam is
+    /// running with its debugging interface, restarting it if it is not.
+    private func openInSteam(_ url: URL, failure: String) {
+        func open() { if !NSWorkspace.shared.open(url) { notify(failure) } }
+        guard steamDebugLaunch else { open(); return }
+        runSteamTask {
+            steamTaskStatus = "Checking Steam…"
+            if await !LiveSteam.interfaceAvailable() {
+                if Vault.steamRunning {
+                    notify("Steam is running without live settings, so it is being restarted first.", title: "Restarting Steam", kind: .info)
+                    steamTaskStatus = "Closing Steam…"
+                    try await SteamProcess.quit()
+                }
+                steamTaskStatus = "Opening Steam with live settings…"
+                try await SteamProcess.launch(arguments: [SteamProcess.debuggingArgument])
+                // Steam drops links that arrive while it is still starting up.
+                let ready = await SteamProcess.wait(upTo: Self.clientReadyTimeout, checkingEvery: 1, until: LiveSteam.clientReady)
+                if !ready {
+                    notify("Steam started, but it was not ready for live settings within \(Int(Self.clientReadyTimeout)) seconds. It may be updating or waiting for sign-in.", title: "Live settings unavailable", kind: .warning)
+                }
+            }
+            open()
         }
     }
     private func installPlugin() {

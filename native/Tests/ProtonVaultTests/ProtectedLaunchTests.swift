@@ -18,18 +18,23 @@ final class ProtectedLaunchTests: XCTestCase {
         let p = Preset(appid:"123",game_name:"Game",name:"Test",launch_options:"CUSTOM=1 %command%",compat_tool:"old",executable_name:"")
         XCTAssertEqual(try Vault.compatibilityOnly(p,config:config), config.source)
     }
-    func testMarkerToken() {
-        let libs = "NOTPROTON_PLUGIN_LIBS='/a b/NOTPROTON_PROTONVAULT=1x.dylib' WINEMSYNC=1 %command% -dx11"
-        XCTAssertFalse(Vault.markerEnabled(libs))
-        let on = Vault.settingMarker(true, in: libs)
-        XCTAssertEqual(on, "NOTPROTON_PROTONVAULT=1 " + libs)
-        XCTAssertTrue(Vault.markerEnabled(on))
-        XCTAssertEqual(Vault.settingMarker(true, in: on), on)
-        XCTAssertEqual(Vault.settingMarker(false, in: on), libs)
-        XCTAssertEqual(Vault.settingMarker(false, in: libs), libs)
+    func testMarkerIsMatchedAsWholeWord() {
+        let options = "NOTPROTON_PLUGIN_LIBS='/a b/NOTPROTON_PROTONVAULT=1x.dylib' WINEMSYNC=1 %command% -dx11"
+        XCTAssertFalse(Vault.markerEnabled(options))
+        XCTAssertEqual(Vault.settingMarker(false, in: options), options)
+        XCTAssertTrue(Vault.markerEnabled(Vault.settingMarker(true, in: options)))
+    }
+    func testMarkerRoundTripLeavesOtherOptionsUntouched() {
+        let options = "NOTPROTON_PLUGIN_LIBS='/a b/lib.dylib' WINEMSYNC=1 %command% -dx11"
+        let marked = Vault.settingMarker(true, in: options)
+        XCTAssertEqual(marked, "NOTPROTON_PROTONVAULT=1 " + options)
+        XCTAssertEqual(Vault.settingMarker(true, in: marked), marked)
+        XCTAssertEqual(Vault.settingMarker(false, in: marked), options)
+    }
+    func testMarkerPlacement() {
         XCTAssertEqual(Vault.settingMarker(true, in: ""), "NOTPROTON_PROTONVAULT=1 %command%")
-        XCTAssertEqual(Vault.settingMarker(false, in: "NOTPROTON_PROTONVAULT=1 %command%"), "")
         XCTAssertEqual(Vault.settingMarker(true, in: "-dx11"), "NOTPROTON_PROTONVAULT=1 %command% -dx11")
+        XCTAssertEqual(Vault.settingMarker(false, in: "NOTPROTON_PROTONVAULT=1 %command%"), "")
         XCTAssertEqual(Vault.settingMarker(false, in: "A=1 NOTPROTON_PROTONVAULT=1 %command%"), "A=1 %command%")
         XCTAssertEqual(Vault.settingMarker(false, in: "A=1 %command% NOTPROTON_PROTONVAULT=1"), "A=1 %command%")
     }
@@ -37,15 +42,19 @@ final class ProtectedLaunchTests: XCTestCase {
         let local = try VDF("""
         "UserLocalConfigStore" { "Software" { "Valve" { "Steam" { "apps" { "123" { "LaunchOptions" "A='x \\"y\\"' %command%" "Other" "1" } "456" { "LaunchOptions" "B=1 %command%" } "789" { "Other" "2" } } } } } }
         """)
-        let on = try VDF(Vault.prepareMarker(true, appid: "123", expected: "A='x \"y\"' %command%", local: local))
-        XCTAssertEqual(on.value(Vault.appRoot + ["123","LaunchOptions"]), "NOTPROTON_PROTONVAULT=1 A='x \"y\"' %command%")
-        XCTAssertEqual(on.value(Vault.appRoot + ["456","LaunchOptions"]), "B=1 %command%")
-        XCTAssertEqual(on.value(Vault.appRoot + ["123","Other"]), "1")
-        let off = try Vault.prepareMarker(false, appid: "123", expected: "NOTPROTON_PROTONVAULT=1 A='x \"y\"' %command%", local: on)
-        XCTAssertEqual(off, local.source)
-        let fresh = try VDF(Vault.prepareMarker(true, appid: "789", expected: "", local: local))
-        XCTAssertEqual(fresh.value(Vault.appRoot + ["789","LaunchOptions"]), "NOTPROTON_PROTONVAULT=1 %command%")
-        XCTAssertEqual(fresh.value(Vault.appRoot + ["789","Other"]), "2")
+        let original = "A='x \"y\"' %command%"
+        let marked = try VDF(Vault.prepareMarker(true, appid: "123", expected: original, local: local))
+        XCTAssertEqual(marked.value(Vault.appRoot + ["123","LaunchOptions"]), "NOTPROTON_PROTONVAULT=1 " + original)
+        XCTAssertEqual(marked.value(Vault.appRoot + ["456","LaunchOptions"]), "B=1 %command%")
+        XCTAssertEqual(marked.value(Vault.appRoot + ["123","Other"]), "1")
+        // Switching it back off restores the file byte for byte.
+        let restored = try Vault.prepareMarker(false, appid: "123", expected: "NOTPROTON_PROTONVAULT=1 " + original, local: marked)
+        XCTAssertEqual(restored, local.source)
+        // A game with no launch options yet gets a new entry.
+        let created = try VDF(Vault.prepareMarker(true, appid: "789", expected: "", local: local))
+        XCTAssertEqual(created.value(Vault.appRoot + ["789","LaunchOptions"]), "NOTPROTON_PROTONVAULT=1 %command%")
+        XCTAssertEqual(created.value(Vault.appRoot + ["789","Other"]), "2")
+        // Launch options that changed since they were shown are never overwritten.
         XCTAssertThrowsError(try Vault.prepareMarker(true, appid: "123", expected: "stale", local: local))
     }
 }
