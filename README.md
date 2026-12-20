@@ -85,7 +85,7 @@ open native/dist/ProtonVault.app
 Tested on one Apple Silicon Mac mini, macOS 27.4, NotProton CrossOver 41428.
 
 - 65 native tests pass, with the same 5 opt-in tests skipped as upstream.
-- Run in the app: the live-settings launch with **Open in Steam** and with **Launch Game** (The Witcher 3), the same buttons with the setting off, Cycle Steam, hiding games, and both summary tiles.
+- Run in the app: the live-settings launch with **Open in Steam** and with **Launch Game** (The Witcher 3), **Open in Steam** with the setting off, Cycle Steam, hiding games, and both summary tiles.
 - Not exercised end to end: the marker button against a real Steam configuration (its logic is unit-tested), the unhide menu, and a Steam quit that is blocked by a running game or dialog.
 
 ## Why ProtonVault?
