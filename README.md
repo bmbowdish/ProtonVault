@@ -39,6 +39,7 @@ A native macOS configuration manager for Steam and [NotProton](https://github.co
 | :--- | :--- |
 | **Capture falls back to saved files** | Upstream only reads live settings through Steam's debugging port while Steam is open, so **Capture Current** stays greyed out if Steam was started normally. Here the app reads Steam's files on disk instead, and the Configuration tab says so. Those values can lag behind changes made since Steam started. |
 | **Enable / Disable Marker** | A button in the game header, left of **Open in Steam**, that switches NotProton's per-game "Enable ProtonVault marker" setting. It adds or removes the `NOTPROTON_PROTONVAULT=1` token in that game's Steam launch options and nothing else. Steam must be closed, and `localconfig.vdf` is backed up first. |
+| **Marker checklist** | **Integration → Steam → ProtonVault markers**. Lists every installed game that is not hidden, with its icon and a checkbox; games with the marker on are ticked and highlighted. Ticking a box makes the same single-token change as the header button. The list is read-only while Steam is open, and each change backs up `localconfig.vdf`. |
 | **Cycle Steam** | **Integration → Steam**. Quits Steam if it is running, starts it, waits about ten seconds, and quits it again, so changes that need a Steam restart are picked up. It never force-quits. |
 | **Launch Steam with live settings** | **Integration → Steam**, off by default. When on, **Launch Game** and **Open in Steam** make sure Steam is running with `-cef-enable-debugging` first, restarting Steam if it is not, so live capture works while Steam is open. |
 | **Hide game** | Right-click a game to hide it from the sidebar, recent games and Quick Search. Presets are kept. Unhide from **Overview → Settings → Hidden games**. |
@@ -48,7 +49,7 @@ A native macOS configuration manager for Steam and [NotProton](https://github.co
 
 Two changes deliberately cross lines the upstream project draws. Read these before using the fork:
 
-- **It writes launch options.** Upstream never writes launch options. The marker button is the single exception here, limited to that one token.
+- **It writes launch options.** Upstream never writes launch options. The marker button and the marker checklist are the only exceptions here, and both are limited to that one token.
 - **It can open Steam's debugging port.** Upstream never enables debugging or changes Steam's launch flags. With **Launch Steam with live settings** on, any program on your Mac can control the Steam client through `127.0.0.1:8080` for as long as that Steam session runs. Leave it off unless you want live capture.
 
 The saved-files fallback also relaxes upstream's rule of only showing verified live data.
@@ -62,13 +63,14 @@ The saved-files fallback also relaxes upstream's rule of only showing verified l
 | Capture falls back to saved files | Maybe | N/A | Fixes a real dead end, but trades away the guarantee that shown values are live. |
 | Launch Steam with live settings | Maybe | N/A | Removes the biggest setup hurdle and is opt-in, but upstream's diagnostics note says the app does not change Steam launch flags. |
 | Enable / Disable Marker | No, as built | N/A | Contradicts the "protected launch options" promise. |
+| Marker checklist | No, as built | N/A | Same write as the marker button, applied to many games. |
 | Cycle Steam | No | N/A | A workaround for one workflow. |
 
 Status:
 
 - **Proposed upstream:** Hide game and the "Unknown" fix, in [flixerdev/ProtonVault#1](https://github.com/flixerdev/ProtonVault/pull/1) (branch [`hide-games-and-summary-labels`](https://github.com/bmbowdish/ProtonVault/tree/hide-games-and-summary-labels)).
 - **Better raised as an issue first:** the greyed-out **Capture Current** experience on a fresh install, with the saved-files fallback and the opt-in launch setting as possible fixes. Those are decisions about upstream's safety model, so they are not in the pull request.
-- **Staying in this fork:** the marker button and Cycle Steam.
+- **Staying in this fork:** the marker button, the marker checklist and Cycle Steam.
 
 ### Building this fork
 
@@ -83,9 +85,9 @@ open native/dist/ProtonVault.app
 
 Tested on one Apple Silicon Mac mini, macOS 27.4, NotProton CrossOver 41428.
 
-- 65 native tests pass, with the same 5 opt-in tests skipped as upstream.
-- Run in the app: the live-settings launch with **Open in Steam** and with **Launch Game** (The Witcher 3), **Open in Steam** with the setting off, Cycle Steam, hiding games, and both summary tiles.
-- Not exercised end to end: the marker button against a real Steam configuration (its logic is unit-tested), the unhide menu, and a Steam quit that is blocked by a running game or dialog.
+- 66 native tests pass, with the same 5 opt-in tests skipped as upstream.
+- Run in the app: the live-settings launch with **Open in Steam** and with **Launch Game** (The Witcher 3), **Open in Steam** with the setting off, Cycle Steam, hiding games, both summary tiles, and the marker checklist (one game unticked and re-ticked with Steam closed, leaving `localconfig.vdf` byte-identical).
+- Not exercised end to end: the header marker button (it shares its write path with the checklist), the unhide menu, and a Steam quit that is blocked by a running game or dialog.
 
 ## Why ProtonVault?
 
