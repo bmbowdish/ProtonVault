@@ -13,6 +13,9 @@ struct MarkerChecklist: View {
     /// Called after a marker was written, so the owner can refresh anything showing launch options.
     let onChange: () -> Void
 
+    /// Whether the list of games is showing. Collapsed, only the heading and count remain.
+    @AppStorage("ProtonVault.markerChecklistExpanded") private var expanded = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var launchOptions: [String: String] = [:]
     @State private var loadError: String?
     @State private var steamRunning = Vault.steamRunning
@@ -27,7 +30,9 @@ struct MarkerChecklist: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             header
-            if account.isEmpty {
+            if !expanded {
+                EmptyView()
+            } else if account.isEmpty {
                 Text("Select a Steam account in Overview to see its markers.").foregroundStyle(.secondary)
             } else if let loadError {
                 Label(loadError, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
@@ -48,15 +53,25 @@ struct MarkerChecklist: View {
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 5) {
-            HStack {
-                Text("ProtonVault markers").font(.headline)
-                Spacer()
-                if !account.isEmpty && loadError == nil && !games.isEmpty {
-                    Text("\(enabledCount) of \(games.count) enabled").font(.caption).foregroundStyle(.secondary)
-                }
+            Button {
+                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) { expanded.toggle() }
+            } label: {
+                HStack {
+                    Text("ProtonVault markers").font(.headline)
+                    Spacer()
+                    if !account.isEmpty && loadError == nil && !games.isEmpty {
+                        Text("\(enabledCount) of \(games.count) enabled").font(.caption).foregroundStyle(.secondary)
+                    }
+                    Image(systemName: "chevron.down").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                        .rotationEffect(.degrees(expanded ? 180 : 0))
+                }.contentShape(Rectangle())
             }
+            .buttonStyle(.plain)
+            .help(expanded ? "Hide the list of games" : "Show the list of games")
+            .accessibilityLabel("ProtonVault markers")
+            .accessibilityValue(expanded ? "Expanded" : "Collapsed")
             Text("Tick a game to turn on NotProton's ProtonVault marker for it.").foregroundStyle(.secondary)
-            if steamRunning {
+            if expanded && steamRunning {
                 Label("Quit Steam completely to change markers. This shows what Steam last saved.", systemImage: "lock")
                     .font(.caption).foregroundStyle(.orange)
             }
